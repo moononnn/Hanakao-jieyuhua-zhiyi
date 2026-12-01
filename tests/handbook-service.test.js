@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describeWall, listReleases, loadWall, readHostVersion, readVersionFromHomes, resetHandbookListCacheForTest, sourcesForCard } from "../lib/handbook-service.js";
+import { describeWall, listReleases, loadWall, readHostVersion, readVersionFromHomes, resetHandbookListCacheForTest, sourcesForCard, versionFromEnv } from "../lib/handbook-service.js";
 import { writeCardsCache, resetCardsCacheForTest } from "../lib/handbook-cache.js";
 import { CARD_PROMPT_VERSION } from "../lib/handbook-cards.js";
 import { parseReleaseBody } from "../lib/handbook-releases.js";
@@ -55,7 +55,7 @@ const card = (title, items) => ({
   items,
 });
 
-test("本机版本从 server-info.json 读，读不到换落盘文件", () => {
+test("本机版本从 server-info.json 读，读不到换落盘文件", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "handbook-home-"));
   assert.equal(readVersionFromHomes([home]), "");
   fs.writeFileSync(path.join(home, "server-info.json"), JSON.stringify({ version: "1.5.48-beta" }), "utf8");
@@ -65,16 +65,153 @@ test("本机版本从 server-info.json 读，读不到换落盘文件", () => {
   assert.equal(readVersionFromHomes([home]), "1.5.7-beta");
   // 第一个目录什么都没有时接着找第二个。
   assert.equal(readVersionFromHomes([path.join(home, "空"), home]), "1.5.7-beta");
-  assert.equal(readHostVersion({}), readHostVersion({}));
+  assert.equal(await readHostVersion({}), await readHostVersion({}));
 });
 
-test("已是最新时给出 upToDate，不硬凑卡片", async () => {
+test("盘外读主目录走资源通道：裸 fs 被沙箱顶回来时照样读得出版本", async () => {
+  // 真实的 App 后端读不到 <HANA_HOME>/server-info.json（盘外），只有 resources 能穿过去。
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "handbook-data-"));
+  const asked = [];
+  const sdk = {
+    dataDir,
+    resources: {
+      read: async ({ path: file }) => {
+        asked.push(file);
+        if (file.endsWith("server-info.json")) return { content: JSON.stringify({ version: "1.6.2-beta" }) };
+        throw new Error("no");
+      },
+    },
+  };
+  assert.equal(await readHostVersion(sdk), "1.6.2-beta");
+  assert.ok(asked.length > 0);
+  // 读到就留一份快照，通道下次失灵也有得用。
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, "host-version.json"), "utf8"));
+  assert.equal(saved.version, "1.6.2-beta");
+  // 通道彻底不在、盘外也摸不到时，快照兼当兑底。hostHomes 置空是为了模拟 App 沙箱，
+  // 不让终端里的真实 HANA_HOME 进来冒充测试夹具。
+  assert.equal(await readHostVersion({ dataDir, hostHomes: [] }), "1.6.2-beta");
+});
+
+test("运行时版本优先取构建目录：last-update-version 落后也不用它冒充", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "handbook-env-"));
+  const saved = process.env.HANA_LOCALE_DIR;
+  process.env.HANA_LOCALE_DIR = "D:\\HanaHome\\.hanako\\artifacts\\server\\1.6.2-beta-win32-x64-fe1a8f5e917d61a9-g6601e673fc943556\\desktop\\src\\locales";
+  try {
+    assert.equal(versionFromEnv(), "1.6.2-beta");
+    const sdk = {
+      dataDir,
+      resources: {
+        read: async ({ path: file }) => {
+          if (file.endsWith("last-update-version")) return { content: "1.6.0-beta" };
+          throw Object.assign(new Error("Resource access is denied by sandbox policy"), { code: "resource_access_denied" });
+        },
+      },
+    };
+    // server-info.json 被沙箱单拦、last-update-version 还停在旧版，也不能报错版本。
+    assert.equal(await readHostVersion(sdk), "1.6.2-beta");
+  } finally {
+    if (saved === undefined) delete process.env.HANA_LOCALE_DIR;
+    else process.env.HANA_LOCALE_DIR = saved;
+  }
+});
+
+test("构建目录格式不认识时不瞎猜，交给后面的来源", () => {
+  const saved = process.env.HANA_LOCALE_DIR;
+  process.env.HANA_LOCALE_DIR = "C:\\somewhere\\locales";
+  try {
+    assert.equal(versionFromEnv(), "");
+  } finally {
+    if (saved === undefined) delete process.env.HANA_LOCALE_DIR;
+    else process.env.HANA_LOCALE_DIR = saved;
+  }
+});
+
+test("装得比公开最新还新时算已是最新，不拉一墙旧卡", async () => {
+  resetHandbookListCacheForTest();
+  resetCardsCacheForTest();
+  const sdk = tempSdk();
+  const state = await loadWall(sdk, { installedVersion: "1.6.2-beta" });
+  assert.equal(state.upToDate, true);
+  assert.equal(state.newerCount, 0);
+  // 仍然把公开最新一版端上桌，页面才有东西可看。
+  assert.equal(state.overview.version, "1.5.48-beta");
+  assert.equal(state.baseline.version, "1.5.48-beta");
+  assert.equal(state.installed, "1.6.2-beta");
+});
+
+test("只看最新这版时不再把后面几版一起算", async () => {
+  resetHandbookListCacheForTest();
+  resetCardsCacheForTest();
+  const sdk = tempSdk();
+  await writeCardsCache(sdk, "v1.3.6-beta", {
+    cards: [card("旧版的一张卡", ["v1.3.6-beta:2"])],
+    publishedAt: "2026-10-26T12:02:38Z",
+    model: "缓存模型",
+    promptVersion: CARD_PROMPT_VERSION,
+  });
+  const state = await loadWall(sdk, { installedVersion: "1.3.6-beta", scope: "latest" });
+  assert.equal(state.scope, "latest");
+  // 只问最新一版：窗口长度为 1，其它版连碰都不碰。
+  assert.equal(state.versions.length, 1);
+  assert.equal(state.versions[0].version, "1.5.48-beta");
+  assert.equal(state.overview.version, "1.5.48-beta");
+  // 落后的事实照旧说：不因为只看最新一版就把这事藏了。
+  assert.equal(state.upToDate, false);
+  assert.equal(state.newerCount, 2);
+});
+
+test("冷启动先吃盘上那份，不重新等 GitHub", async () => {
+  resetHandbookListCacheForTest();
+  const sdk = tempSdk();
+  let calls = 0;
+  sdk.network.fetch = async () => {
+    calls += 1;
+    return { ok: true, status: 200, json: async () => RAW };
+  };
+  const first = await listReleases(sdk);
+  assert.equal(calls, 1);
+  assert.equal(first.length, 3);
+  // 模拟进程重启：内存缓存清掉，盘上那份还在。
+  resetHandbookListCacheForTest();
+  const again = await listReleases(sdk);
+  assert.equal(calls, 1, "两小时内打开不该再问 GitHub");
+  assert.equal(again.length, 3);
+  // 点刷新（force）才真去问，而且问完会刷新盘上那份。
+  await listReleases(sdk, { force: true });
+  assert.equal(calls, 2);
+});
+
+test("往回翻历史时不管本机装的是哪版", async () => {
+  resetHandbookListCacheForTest();
+  resetCardsCacheForTest();
+  const sdk = tempSdk();
+  const state = await loadWall(sdk, { installedVersion: "1.6.2-beta", scope: "history", maxVersions: 3 });
+  assert.equal(state.scope, "history");
+  // 装得比公开新也不影响往回翻：三版都在窗口里。
+  assert.deepEqual(state.versions.map((row) => row.version), ["1.5.48-beta", "1.5.7-beta", "1.3.6-beta"]);
+  assert.equal(state.totalReleases, 3);
+});
+
+test("已是最新时不再往后算版本，模型没配也拿原文兜底", async () => {
   resetHandbookListCacheForTest();
   const sdk = tempSdk();
   const state = await loadWall(sdk, { installedVersion: "1.5.48-beta" });
   assert.equal(state.upToDate, true);
-  assert.equal(state.totalCards, 0);
   assert.equal(state.baseline.version, "1.5.48-beta");
+  // 没选内容模型也不该交一片空白：正在看的这一版拿原文条目暂位，
+  // 但一张都不许是编的——没有 before/why，rank 一律中位，且每张都指得回一条原文。
+  const focus = state.versions[0];
+  assert.equal(focus.version, "1.5.48-beta");
+  assert.equal(focus.degraded, true);
+  assert.ok(focus.cardCount > 0);
+  assert.ok(focus.error);
+  assert.ok(state.overview.cards.length > 0);
+  for (const row of state.overview.cards) {
+    assert.equal(row.before, "");
+    assert.equal(row.why, "");
+    assert.equal(row.rank, 3);
+    assert.equal(row.sources.length, 1);
+  }
 });
 
 test("缓存命中直接用，没命中而模型不可用时只影响那一版", async () => {

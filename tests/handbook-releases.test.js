@@ -229,10 +229,30 @@ test("按已装版本挑出之后发布的版本", () => {
 });
 
 test("已装版本不在 release 里时退回最近几版，并如实说没有基线", () => {
-  const picked = pickRecentReleases(REL, { installedVersion: "9.9.9-ota" });
+  // 比公开最新旧、又不在列表里：release 漏发或版本号跳过，这时才该退最近几版。
+  const picked = pickRecentReleases(REL, { installedVersion: "1.5.4-beta" });
   assert.equal(picked.baseline, null);
   assert.equal(picked.releases.length, 5);
   assert.equal(picked.truncated, true);
+  assert.equal(picked.ahead, false);
+});
+
+test("装得比公开最新还新（OTA / 内测包）算作已是最新", () => {
+  const picked = pickRecentReleases(REL, { installedVersion: "1.5.50-beta" });
+  assert.deepEqual(picked.releases, []);
+  assert.equal(picked.baseline.version, "1.5.48-beta");
+  assert.equal(picked.ahead, true);
+  assert.equal(picked.newerCount, 0);
+  // 只多一个补丁号也算新，不能因为号段接近就退到旧版堆里。
+  const patch = pickRecentReleases(REL, { installedVersion: "1.6.0-beta" });
+  assert.equal(patch.ahead, true);
+  // 正式版高于同号预发布版。
+  const stable = pickRecentReleases(REL, { installedVersion: "1.5.48" });
+  assert.equal(stable.ahead, true);
+  // 差一截时仍然照旧退最近几版。
+  const older = pickRecentReleases(REL, { installedVersion: "1.5.40-beta" });
+  assert.equal(older.ahead, false);
+  assert.equal(older.releases.length, 5);
 });
 
 test("落后很多版时按上限截断并说明还有多少", () => {

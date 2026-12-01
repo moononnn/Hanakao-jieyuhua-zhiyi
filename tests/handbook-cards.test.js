@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   MAX_CARDS_PER_RELEASE,
   buildCardMaterials,
+  cardOutputBudget,
+  extractCards,
   mergeCardPools,
   parseCards,
   rankCards,
@@ -142,4 +144,138 @@ test("头条只取前三，其余留在清单里", () => {
   assert.equal(highlights.length, 3);
   assert.equal(rest.length, 4);
   assert.equal(highlights[0].rank, 5);
+});
+
+test("输出被预算截断时，抢回前几张完整的卡，不整份丢掉", () => {
+  const full = JSON.stringify([card({ title: "第一条", items: ["v1.5.48-beta:1"] }), card({ title: "第二条", items: ["v1.5.48-beta:2"] }), card({ title: "第三条", items: ["v1.5.48-beta:3"] })]);
+  // 模拟 maxTokens 用完：停在第三个对象中间，末尾没有 ]。
+  const cut = full.slice(0, full.lastIndexOf('"第三条"') + 6);
+  const cards = parseCards(cut, { release });
+  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.map((c) => c.title), ["第一条", "第二条"]);
+  // 一个完整的都没有时，还是老实报错，不返回半条假卡。
+  assert.throws(() => parseCards('[{"topic":"聊天与对话","kind":"feat', { release }), /没给出能读的卡片列表|没通过校验/);
+});
+
+// ── 预算与重试：分享出去之后，别人装的是哪条模型不该决定这个功能能不能用 ──
+
+function sseResponse(text) {
+  const lines = [
+    JSON.stringify({ type: "start" }),
+    ...(text ? [JSON.stringify({ type: "text-delta", delta: text })] : []),
+    JSON.stringify({ type: "done", stopReason: "stop", assistant: { content: text ? [{ type: "text", text }] : [] } }),
+  ].join("\n") + "\n";
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(lines));
+      controller.close();
+    },
+  });
+  return new Response(body, { status: 200 });
+}
+
+function mockSdk({ replies, modelRow }) {
+  const calls = [];
+  let served = 0;
+  const sdk = {
+    dataDir: "",
+    storage: { global: { get: async (key) => (key === "recommendationModel" ? { provider: "p", model: "m" } : null) } },
+    models: {
+      list: async () => [modelRow],
+      stream: async (request) => {
+        calls.push(request);
+        const text = replies[Math.min(served, replies.length - 1)];
+        served += 1;
+        return sseResponse(text);
+      },
+      cancel: async () => {},
+    },
+  };
+  return { sdk, calls };
+}
+
+test("预算不靠猜模型会不会思考：拿不到字段也管够", () => {
+  assert.equal(cardOutputBudget("x".repeat(100)), 6000);
+  assert.equal(cardOutputBudget("x".repeat(100), { thinks: true }), 8000);
+  assert.equal(cardOutputBudget("x".repeat(100), { attempt: 2 }), 9000);
+  // 模型自己声明得比预算小，就不要越过它的上限去要。
+  assert.equal(cardOutputBudget("x".repeat(100), { thinks: true, maxTokens: 4096 }), 4096);
+  // 条目多的一版按材料长度涨，但封顶。
+  assert.equal(cardOutputBudget("x".repeat(30000)), 16000);
+});
+
+test("第一次空手而归会换一份更大预算再挑一次，不直接判死", async () => {
+  const { sdk, calls } = mockSdk({
+    replies: ["", JSON.stringify([card()])],
+    modelRow: { provider: "p", model: "m", name: "慢模型" },
+  });
+  const result = await extractCards(sdk, release);
+  assert.equal(result.cards.length, 1);
+  assert.equal(calls.length, 2);
+  // 第一轮就该要求不思考：实测 LongCat 会把 8000 预算里的 7999 花在思考上。
+  assert.equal(calls[0].reasoningEffort, "off");
+  assert.ok(calls[1].maxTokens > calls[0].maxTokens);
+  // 第二轮把卡片数压到 6 张，靠附加约束收在提示词里。
+  assert.match(calls[1].systemPrompt, /只给 6 张/);
+});
+
+test("模型不吃关思考这一档，就脱掉参数用同一条模型重发", async () => {
+  const { sdk, calls } = mockSdk({ replies: [], modelRow: { provider: "p", model: "m", name: "慢模型" } });
+  let first = true;
+  sdk.models.stream = async (request) => {
+    calls.push(request);
+    if (first) {
+      first = false;
+      throw Object.assign(new Error("这条模型不支持这个思考档位"), { code: "APP_MODEL_UNSUPPORTED_REASONING" });
+    }
+    return sseResponse(JSON.stringify([card()]));
+  };
+  const result = await extractCards(sdk, release);
+  assert.equal(result.cards.length, 1);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].reasoningEffort, "off");
+  assert.equal(calls[1].reasoningEffort, undefined);
+  // 关不掉思考时它还会想满额度，所以这次的预算要压小，让它尽快给结果或尽快失败。
+  assert.ok(calls[1].maxTokens <= 4000);
+});
+
+test("快速档空手就换内容档，下面那条接住也算成功", async () => {
+  const { sdk, calls } = mockSdk({ replies: [], modelRow: { provider: "p", model: "m", name: "内容模型" } });
+  sdk.storage.global.get = async (key) => {
+    if (key === "fastTaskModel") return { provider: "fast", model: "f" };
+    if (key === "recommendationModel") return { provider: "p", model: "m" };
+    return null;
+  };
+  sdk.models.list = async () => [
+    { provider: "fast", model: "f", name: "快速模型" },
+    { provider: "p", model: "m", name: "内容模型" },
+  ];
+  sdk.models.stream = async (request) => {
+    calls.push(request);
+    // 快速档两条路都空手而归，内容档一次就给卡。
+    if (request.provider === "fast") return sseResponse("");
+    return sseResponse(JSON.stringify([card()]));
+  };
+  const result = await extractCards(sdk, release);
+  assert.equal(result.cards.length, 1);
+  assert.equal(result.degraded, true);
+  assert.equal(result.model, "内容模型");
+  assert.equal(calls[0].provider, "fast");
+  assert.equal(calls.at(-1).provider, "p");
+});
+
+test("权限或找不到模型这类错不重试，别让人白等两轮", async () => {
+  const { sdk, calls } = mockSdk({ replies: ["", ""], modelRow: { provider: "p", model: "m", name: "慢模型" } });
+  sdk.models.stream = async (request) => {
+    calls.push(request);
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`${JSON.stringify({ type: "error", code: "APP_MODEL_PERMISSION_DENIED", message: "没有权限" })}\n`));
+        controller.close();
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+  await assert.rejects(() => extractCards(sdk, release));
+  assert.equal(calls.length, 1);
 });

@@ -30,7 +30,7 @@ async function load() {
     if (id !== currentId) return;
     if (!res.ok || !record?.text) throw new Error('no record');
     const collected = record.mode === 'result';
-    panel.querySelector('summary').textContent = collected ? '这件事的结果 · 知意整理' : '读整理版 · 知意速览';
+    panel.querySelector('summary').textContent = '🌸 解语花 · 知意总览';
     article.replaceChildren();
     for (const block of record.text.split(/\n\s*\n/)) {
       const p = document.createElement('p');
@@ -46,7 +46,7 @@ async function load() {
     if (id !== currentId) return;
     status.hidden = false;
     panel.hidden = true;
-    status.textContent = '整理版没取到，上方原文还在。';
+    status.textContent = '总览没取到，上方原文还在。';
   }
   resize();
 }

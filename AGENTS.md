@@ -12,6 +12,23 @@
 - 授权只属于指定问题及范围，不自动扩大到其他配方或未来修改。新窗口接同一任务须核对原始授权及范围；确认仍在同一授权内可继续，不必机械重复询问。委派任务须转交本规则与具体授权范围，不能默认继承许可。
 - 修改后记录授权来源、文件及具体差异、验证结果和未验证部分；源码、已安装副本、待发布包分别核对。更新托管配方只用平台正式管理入口；入口拒绝时停止，不直接改底层文件或删后重装绕过。
 
+## 改界面先读设计规范
+
+- 新增页面、新增控件、改样式或配色之前，先读 `docs/DESIGN-SYSTEM.md`。颜色只从那里定义的变量取，控件只从那张控件家族表取；表里没有的语义，先补表再写实现。
+- 新页面照规范的页面骨架写：`view` + `view-head` + `settings-section` + `section-heading`。加页面的同时补 `ui/permission-panel.html` 的导航项，两边必须一一对应。
+- 不许新开色板。`--radar-*`、`--hb-*` 和推荐面板那套米黄只属于各自那一页。
+- 布尔开关用 `.zy-tg` 拨杆（带 `role="switch"` 和 `aria-checked`），多选列表才用 `label.switch` 里的勾选框。同一种语义只有一种写法。
+- 规范与代码打架时，先确认哪边是当前事实，再改其中一边并同步另一处；不要两边各说各话。
+- 新增控件或页面后跑 `node --test tests/ui-consistency.test.js`，它会拦住最常见的漂移。
+
+## 配方同步到已安装副本（2026-11-27 作者定）
+
+- 配方在两处：仓库 `recipes/<id>/` 是源码，随发布包走；`%HANA_HOME%\recipes\<id>\` 是平台托管副本，`show_card` 的 `template` 只解析这里。两份必须同时存在，不是冗余。
+- 平台对非市场来源的配方**关掉 update 入口**（返回 “not installed from a market source; remove and reinstall it instead”）。唯一可用通道是 `extension_manager` 的 `recipe` + `install`，`source.type=local`、`source.path` 指向仓库 `recipes/<id>`。install 走暂存，要作者在 App 里确认一次才落地。
+- 作者已定：**维持现状，每次同步确认一次**。不改成目录联接（绕过平台入口，平台重装或升级可能冲掉链接），也不把配方拆成独立项目。
+- 同步后跑 `node --test tests/recipe-sync.test.js`：逐文件比对仓库源码与已安装副本的 SHA-256，不一致就报出具体文件。没装这份配方的机器自动跳过。
+- 改配方后如果发现真机表现没变，先查这个自检：多半是副本没同步，不是代码没生效。
+
 ## 改完就重载
 
 - 改了 `ui/**`（界面、样式、文案）之后，直接帮用户把 App 重载一次，让效果当场能看见：走平台管理入口 `extension_manager` 的 `reload`，kind=app、id=jiegehua-zhiyi。不用先问。

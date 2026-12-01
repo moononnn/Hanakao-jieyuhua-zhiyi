@@ -68,6 +68,31 @@ test('开头就写明当前版本号', () => {
   assert.match(js, /hb-ver-tag/, '版本号要真的写进页面');
 });
 
+test('「只看最新版」有自己的入口，不用先把五版全翻一遍', () => {
+  assert.match(html, /id="hb-scope"/, '页头要有档位切换');
+  assert.match(html, /data-value="latest"/, '要有「最新这版」这一档');
+  assert.match(html, /data-value="history"/, '要有「更早几版」这一档');
+  assert.match(js, /scope === 'latest'/, '请求要能带上只看最新这版');
+  assert.match(js, /scope=latest/, '默认就只算最新一版');
+  assert.match(js, /scope=history/, '历史那档要走自己的请求');
+  assert.match(js, /function renderScope/, '档位要能按数据刷状态');
+  assert.match(css, /\.hb-scope button\[aria-pressed="true"\]/, '选中档要看得出来');
+  // 灰住的按钮不能显示「正在等待」：那是转圈指针，看着像卡死。
+  assert.match(css, /\.hb-scope button:disabled[^}]*cursor: not-allowed/, '灰住用 not-allowed，不用 wait');
+});
+
+test('装得比公开新也要能往回翻：历史那档不能跟「没漏版」绑死', () => {
+  // 上上版把它做成「我漏掉的」，装得比公开新时被灰住，人就没地方看旧版了。
+  assert.match(js, /btn\.disabled = total <= 1/, '只有一版可看才灰，不是看有没有漏版');
+  assert.match(js, /Number\(data\.totalReleases\)/, '拿服务端给的总版本数判断');
+  assert.match(js, /最近 \$\{list\.length\} 版/, '历史那档要说清翻到哪一版到哪一版');
+});
+
+test('版本号与公开最新对不上时，文案不冒充「你装的就是这一版」', () => {
+  assert.match(js, /比公开这版还新/, '装得比公开最新还新时要说清');
+  assert.match(js, /你装的是哪版没读到/, '真读不到时也别装知道');
+});
+
 test('有一块专门讲这一版更新了啥，但还是卡片，不是原文长文', () => {
   assert.match(html, /id="hb-overview"/, '要有本版速览这一块');
   assert.match(js, /function renderOverview/, '要渲染本版速览');

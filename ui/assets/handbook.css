@@ -66,6 +66,26 @@ html[data-appearance="dark"] {
 }
 .hb-ver-note { font-size: 12.5px; color: var(--hb-faint); }
 
+/* 「最新这版 / 我漏掉的」：结构照设计规范的分段按钮组，颜色回到本页色板。 */
+.hb-head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+.hb-scope { border-color: var(--hb-line); background: var(--hb-surface); }
+.hb-scope button { color: var(--hb-muted); }
+.hb-scope button[aria-pressed="true"] { background: var(--hb-primary); color: var(--hb-paper); }
+.hb-scope button:focus-visible { outline: 2px solid var(--hb-pink); outline-offset: 2px; }
+
+/* 没漏东西时第二颗灰住，但不能用 cursor: wait：那是「正在处理」的意思，看着像卡死。 */
+.hb-scope button:disabled { cursor: not-allowed; opacity: .6; }
+
+/* 刷新：次操作描边按钮，不抢档位的主角。 */
+.hb-refresh {
+  min-height: 32px; padding: 6px 13px; border: 1px solid var(--hb-line); border-radius: 10px;
+  background: transparent; color: var(--hb-muted); font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: color .16s ease, border-color .16s ease;
+}
+.hb-refresh:hover { color: var(--hb-ink); border-color: var(--hb-mint-deep); }
+.hb-refresh:focus-visible { outline: 2px solid var(--hb-pink); outline-offset: 2px; }
+.hb-refresh[disabled] { opacity: .55; cursor: wait; }
+
 /* ── 本版速览：最新版的内容，还是卡片；原文长文不往这儿搬 ── */
 .hb-overview {
   margin: 16px 0 0; padding: 14px 16px 14px;

@@ -93,12 +93,21 @@ const summaryStatus = document.querySelector('#summary-status');
 const summaryRetry = document.querySelector('#summary-retry');
 let summarySaved = false;
 
+function paintSummaryToggle(enabled) {
+  if (!summaryEnabled) return;
+  summaryEnabled.classList.toggle('on', enabled);
+  summaryEnabled.setAttribute('aria-checked', String(enabled));
+  // 概览页那颗拨杆只读这里的状态。画完得喊一声，不然读完设置有值了，
+  // 概览还停在加载时的“关”上，看着像怎么点都打不开。
+  window.dispatchEvent(new CustomEvent('zhiyi:summary-state', { detail: { enabled } }));
+}
+
 function applySummarySetting(enabled) {
   summarySaved = enabled;
-  summaryEnabled.checked = enabled;
+  paintSummaryToggle(enabled);
   summaryEnabled.disabled = false;
   summaryRetry.hidden = true;
-  summaryStatus.textContent = enabled ? '已开启。有助于阅读时才会附上整理版。' : '已关闭。';
+  summaryStatus.textContent = enabled ? '已开启。有助于阅读时才会附上总览。' : '已关闭。';
 }
 
 async function loadSummary() {
@@ -118,7 +127,10 @@ async function loadSummary() {
 }
 
 async function saveSummary() {
-  const enabled = summaryEnabled.checked;
+  // 这颗拨杆是 button，不是 checkbox：点它不会自己翻。新值必须在这里算成反面，
+  // 否则读到的是点击前的旧值，存回去也是旧值，表现就是“怎么点都打不开”。
+  const enabled = !summaryEnabled.classList.contains('on');
+  paintSummaryToggle(enabled);
   summaryEnabled.disabled = true;
   summaryStatus.textContent = '正在保存…';
   try {
@@ -129,13 +141,13 @@ async function saveSummary() {
     if (!response.ok || payload.ok !== true || payload.enabled !== enabled) throw new Error('保存失败');
     applySummarySetting(payload.enabled);
   } catch {
-    summaryEnabled.checked = summarySaved;
+    paintSummaryToggle(summarySaved);
     await loadSummary();
     if (!summaryEnabled.disabled && summarySaved !== enabled) summaryStatus.textContent = '没保存成功，开关已恢复。';
   }
 }
 
-summaryEnabled?.addEventListener('change', saveSummary);
+summaryEnabled?.addEventListener('click', saveSummary);
 summaryRetry?.addEventListener('click', loadSummary);
 loadSummary();
 
@@ -339,7 +351,7 @@ function renderModelChoices(host, choices, onPick) {
 }
 
 // ── 内容模型 ──
-// 推荐回复、Ask 判断、长回复速览共用这一条：选一次，三个调用点都用它。
+// 推荐回复和 Ask 判断共用这一条：选一次，两处都用它。总览不在这里，它跑快速档。
 // 不选就跟随发起那一轮的当前模型，所以多数时候根本不用管。
 const contentModelTrigger = document.querySelector('#content-model-trigger');
 const contentModelOptionsHost = document.querySelector('#content-model-options');
@@ -438,10 +450,10 @@ async function loadContentModel() {
       : !contentModels.length
         ? 'Hana 模型列表为空；可以先跟随当前模型。'
         : payload.merged
-          ? '推荐、Ask 判断和速览原来用的是不同模型，这里取了一条；保存后三处统一。'
+          ? '推荐和 Ask 判断原来用的是不同模型，这里取了一条；保存后两处统一。'
           : (originalContentModelKey === 'follow'
             ? (current ? `当前跟随 ${current.name}；你也可以单独指定一条。` : '尚未识别当前模型，请先从列表里选一条。')
-            : '推荐、Ask 判断和速览都用你指定的这一条。');
+            : '推荐和 Ask 判断都用你指定的这一条。');
   } catch (error) {
     contentModelTrigger.textContent = '模型列表不可用';
     contentModelTrigger.disabled = true;
@@ -511,7 +523,7 @@ contentModelSaveButton?.addEventListener('click', async () => {
     syncContentModelControls();
     contentModelStatus.textContent = originalContentModelKey === 'follow'
       ? '已保存：三处都跟随 Hana 当前模型。'
-      : `已保存：推荐、Ask 判断和速览都用 ${originalContentModelKey}。`;
+      : `已保存：推荐和 Ask 判断都用 ${originalContentModelKey}。`;
   } catch (error) {
     contentModelStatus.textContent = error?.message || '保存模型失败。';
     contentModelSaveButton.textContent = '重试保存';
@@ -667,7 +679,7 @@ fallbackSaveButton?.addEventListener('click', async () => {
 loadFallbackModel();
 
 // ── 快速模型 ──
-// 速览和会话标题这类「要快不要想」的小功能单独一条模型。服务端会先试关思考，
+// 总览和会话标题这类「要快不要想」的小功能单独一条模型。服务端会先试关思考，
 // 模型不吃就退档重发；这里只管选哪条、测一下、看保存结果。
 const fastModel = (() => {
   const trigger = document.querySelector('#fast-model-trigger');
@@ -792,8 +804,8 @@ const fastModel = (() => {
       render();
       sync();
       status.textContent = savedKey === 'follow'
-        ? '已保存：速览和标题跟随内容模型。'
-        : `已保存：速览和标题用 ${savedKey}。`;
+        ? '已保存：总览和标题跟随内容模型。'
+        : `已保存：总览和标题用 ${savedKey}。`;
     } catch (error) {
       status.textContent = error?.message || '保存快速档模型失败。';
       saveButton.textContent = '重试保存';
@@ -822,8 +834,8 @@ const fastModel = (() => {
         status.textContent = stale
           ? '原先选的模型已不在列表；请改选一条，或切回跟随内容模型。'
           : savedKey === 'follow'
-            ? '速览和标题现在跟随内容模型；想更快可以单独指定一条。'
-            : `速览和标题都用你指定的这一条：${savedKey}。`;
+            ? '总览和标题现在跟随内容模型；想更快可以单独指定一条。'
+            : `总览和标题都用你指定的这一条：${savedKey}。`;
       } catch (error) {
         trigger.textContent = '模型列表不可用';
         trigger.disabled = true;
@@ -3206,3 +3218,79 @@ window.addEventListener('zhiyi:rec-render', () => qpApplyInputButtonLock());
 
 void loadQuickPanelConfig();
 
+
+// ── 替你点：不抢鼠标的窗口操作 ──
+// 页面这边只干两件事：读写开关、把当前状态说清楚。
+// 不摆「试一下」这类按钮：能不能用由伙伴自己去验，人不需要学会分辨
+// 「开关打开」和「后台进程起来」这两件事。
+const tiNiDianSettings = (() => {
+  const group = document.querySelector('#ti-ni-dian-enabled');
+  const status = document.querySelector('#ti-ni-dian-status');
+  if (!group || !status) return null;
+
+  let enabled = false;
+  let loaded = false;
+  let busy = false;
+
+  const render = () => {
+    for (const button of group.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String((button.dataset.value === 'on') === enabled));
+      button.disabled = !loaded || busy;
+    }
+  };
+
+  const setStatus = (text) => { status.textContent = text; };
+
+  const load = async () => {
+    try {
+      const response = await hana.api.fetch('/ti-ni-dian');
+      const payload = await response.json();
+      if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || '读不到');
+      enabled = payload.enabled === true;
+      loaded = true;
+      setStatus(enabled
+        ? (payload.running ? '开着。刚才用过，后台已经待命。' : '开着。还没用过，第一次动手时我再把后台拉起来。')
+        : '关着。我不会动你任何窗口。');
+    } catch (error) {
+      setStatus(`读不到状态：${String(error?.message || error).slice(0, 80)}`);
+    }
+    render();
+  };
+
+  const save = async (next) => {
+    if (!loaded || busy) return;
+    busy = true;
+    enabled = next;
+    render();
+    setStatus(next ? '正在打开…' : '正在关掉，手上如果有动作也一起停。');
+    try {
+      const response = await hana.api.fetch('/ti-ni-dian', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: next }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || '没保存上');
+      setStatus(next
+        ? '开着。你想让我在哪个窗口里干活，说一声就行。'
+        : '关着。后台已经停了，我不会动你任何窗口。');
+    } catch (error) {
+      enabled = !next;
+      setStatus(`没保存上：${String(error?.message || error).slice(0, 80)}`);
+    } finally {
+      busy = false;
+      render();
+    }
+  };
+
+  group.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-value]');
+    if (!button || button.disabled) return;
+    const next = button.dataset.value === 'on';
+    if (next === enabled) return;
+    void save(next);
+  });
+
+  void load();
+  return { reload: load };
+})();

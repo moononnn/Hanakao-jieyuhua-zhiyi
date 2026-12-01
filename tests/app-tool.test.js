@@ -549,7 +549,10 @@ test("自动整理设置只剩默认未选的开关，原文保留", async () =>
     readFile(new URL("../ui/panel.html", import.meta.url), "utf8"),
     readFile(new URL("../ui/assets/panel.js", import.meta.url), "utf8"),
   ]);
-  assert.match(html, /id="summary-enabled" type="checkbox" disabled/);
+  // 开关统一走概览那颗拨杆（zy-tg）；原生勾选框在多选列表里才用，布尔开关不用。
+  assert.match(html, /id="summary-enabled"[^>]*role="switch"/);
+  assert.doesNotMatch(html, /summary-enabled[^>]*type="checkbox"/);
+  assert.ok(panel.includes("summaryEnabled.classList.toggle('on', enabled)"));
   assert.doesNotMatch(html, /summary-min-chars/);
   assert.match(html, /原文保留/);
   assert.ok(panel.includes('JSON.stringify({ enabled })'));
@@ -844,7 +847,9 @@ test("fast-model test preserves spaced provider IDs and explains a host identifi
   assert.equal(result.data.ok, false);
   assert.equal(result.data.code, "APP_MODEL_INVALID_REQUEST");
   assert.match(result.data.error, /App 模型接口.*通道标识/);
-  assert.match(result.data.error, /宿主修复/);
+  assert.match(result.data.error, /fixture cloud/);
+  assert.match(result.data.error, /Hana 设置 → 模型/);
+  assert.match(result.data.error, /纯英文名字/);
   assert.equal(requests.length, 1, "do not retry a host validation error or switch models");
   assert.equal(requests[0].provider, selected.provider, "preserve internal spaces, never guess a provider slug");
   assert.equal(requests[0].model, selected.model, "preserve slashes in the model ID");
@@ -864,7 +869,7 @@ test("fast-model test does not mislabel other invalid-request errors as provider
     json: (data, status) => ({ data, status }),
   });
   assert.equal(result.data.ok, false);
-  assert.doesNotMatch(result.data.error, /通道标识|宿主修复/);
+  assert.doesNotMatch(result.data.error, /通道标识|纯英文名字/);
 });
 
 test("the recommendation display setting only offers the ball and off", async () => {
@@ -1515,6 +1520,20 @@ test("no-ball Ask hands a card request to the Agent, then accepts one bound card
   assert.equal(duplicate.isError, true);
 });
 
+test("handoff ships a ready-to-copy show_card argument with title at the top level", async () => {
+  const mock = createContext();
+  const tool = await registeredTool(mock);
+  const text = (await tool.execute(args)).content[0].text;
+  const handoff = JSON.parse(text.match(/知意待发卡[^：]*：(\{[^\n]+\})/)[1]);
+  const line = text.split("\n").find((item) => item.includes('"template":"zhiyi-ask/assets/ask.card.html"'));
+  assert.ok(line, "待发卡返回里应附上一组可直接照拄的 show_card 参数");
+  const cardCall = JSON.parse(line);
+  assert.equal(cardCall.title, args.title, "title 必须在顶层，不能只写在 state 里");
+  assert.equal(cardCall.code, undefined);
+  assert.equal(cardCall.state.askId, handoff.askId);
+  assert.deepEqual(cardCall.state.options, handoff.options);
+});
+
 test("no-ball multi-select handoff resolves a validated choice array", async () => {
   const mock = createContext();
   const tool = await registeredTool(mock);
@@ -2054,7 +2073,7 @@ test("自动整理真实钩子接线：短进度零模型、SKIP和重复不附�
     if (scenario.append) {
       assert.ok(result.message.content[0].text.startsWith(scenario.final), "原正文必须原样保留");
       assert.ok(result.message.content[0].text.includes(concise));
-      assert.match(result.message.content[0].text, /知意整理/);
+      assert.match(result.message.content[0].text, /解语花 · 知意总览/);
     } else assert.equal(result, undefined, "无实际阅读收益时不追加整理版");
   }
 });
@@ -2086,7 +2105,7 @@ test("同一套配置下：用户窗口会整理并调用模型，子代理三�
     message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: final }] },
   });
   assert.equal(chat.modelCalls.length, 1, "用户窗口确实调用了模型");
-  assert.match(attached.message.content[0].text, /知意整理/);
+  assert.match(attached.message.content[0].text, /解语花 · 知意总览/);
   t.mock.timers.tick(30_000);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(diagLogs(chat).length, 1, "用户窗口这一轮留下一条后台诊断汇总");

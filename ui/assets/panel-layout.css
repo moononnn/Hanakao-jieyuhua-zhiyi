@@ -164,6 +164,8 @@ html[data-appearance="dark"] .zy-ov-btn[data-armed="1"] {
 .zy-tg.on { background: #7cbb9f; border-color: #74b195; }
 .zy-tg.on i { transform: translateX(14px); }
 html[data-appearance="dark"] .zy-tg.on { background: #6aa98d; border-color: #6aa98d; }
+.zy-tg:disabled { cursor: default; opacity: .5; }
+.zy-tg:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 
 /* 传音樱那个原生胶囊开关留着给 panel.js 管状态，但概览里用拨杆作主入口 */
 .zy-sr-only {

@@ -46,7 +46,7 @@ window.addEventListener('message', (event) => {
 const ov = {
   ask: () => pressedValue('#ask-display'),
   rec: () => pressedValue('#rec-display'),
-  summary: () => checkboxValue('#summary-enabled'),
+  summary: () => toggleValue('#summary-enabled'),
   voice: () => pressedValue('#voice-enabled'),
 };
 
@@ -59,10 +59,25 @@ function pressedValue(selector) {
   return active.dataset.value !== 'off';
 }
 
-function checkboxValue(selector) {
-  const box = document.querySelector(selector);
-  if (!box) return null;
-  return box.checked === true;
+// 拨杆的状态只能从控件身上读，不在别处另存一份。
+// 只判元素在不在，不看 disabled：保存那一秒它也会临时灰上，
+// 那颗拨杆自己已经先画成新值了，别让概览跟着闪。
+function toggleValue(selector) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  return el.classList.contains('on');
+}
+
+// 拨杆的状态只落在两处：.on 给样式看，aria-checked 给读屏看。所有拨杆都走这里，
+// 别再单写 classList.toggle('on')，否则读屏那一半会漏掉。
+function paintToggle(el, on) {
+  if (!el) return;
+  el.classList.toggle('on', on === true);
+  el.setAttribute('aria-checked', String(on === true));
+}
+
+function toggleOn(el) {
+  return el?.classList.contains('on') === true;
 }
 
 const OVERVIEW_MAP = [
@@ -81,7 +96,7 @@ function syncOverview() {
     const ready = value !== null;
     el.classList.toggle('is-off', value === false);
     if (tg) {
-      tg.classList.toggle('on', value === true);
+      paintToggle(tg, value === true);
       tg.disabled = !ready;
       tg.title = ready ? '' : '还没读到这个设置';
     }
@@ -109,9 +124,9 @@ const OVERVIEW_ACTIONS = {
   // 推荐那条开着的时候用的是「在球里展示」，关掉就是 off；再打开回到 ball。
   rec: () => clickReal('#rec-display', ov.rec() ? 'off' : 'ball'),
   summary: () => {
-    const box = document.querySelector('#summary-enabled');
-    if (!box || box.disabled) return false;
-    box.click();
+    const toggle = document.querySelector('#summary-enabled');
+    if (!toggle || toggle.disabled) return false;
+    toggle.click();
     return true;
   },
   voice: () => clickReal('#voice-enabled', ov.voice() ? 'off' : 'on'),
@@ -131,6 +146,10 @@ for (const { key, row } of OVERVIEW_MAP) {
     if (event.key === 'Enter' || event.key === ' ') run(event);
   });
 }
+
+// 总览的读取与保存都发生在 panel.js，那边画完会悄一声；概览这颗拨杆跟着重画。
+// 不监听的话，页面加载早于设置读取完成时，概览会一直停在「关」。
+window.addEventListener('zhiyi:summary-state', syncOverview);
 
 document.querySelector('#ov-sleep')?.addEventListener('click', () => showView('auto'));
 document.querySelector('#ov-sleep')?.addEventListener('keydown', (event) => {
@@ -231,7 +250,7 @@ const autoToggle = document.querySelector('#ball-auto-open');
 
 async function paintAutoToggle() {
   if (!autoToggle) return;
-  autoToggle.classList.toggle('on', await readAutoOpen());
+  paintToggle(autoToggle, await readAutoOpen());
 }
 
 async function announceAutoOpen() {
@@ -247,12 +266,12 @@ async function announceAutoOpen() {
 }
 
 autoToggle?.addEventListener('click', async () => {
-  const next = !autoToggle.classList.contains('on');
-  autoToggle.classList.toggle('on', next);
+  const next = !toggleOn(autoToggle);
+  paintToggle(autoToggle, next);
   try {
     await writeAutoOpen(next);
   } catch (error) {
-    autoToggle.classList.toggle('on', !next);
+    paintToggle(autoToggle, !next);
     const note = document.querySelector('#ball-auto-open-status');
     if (note) note.textContent = String(error?.message || '没存上，再点一次。');
     return;
@@ -289,16 +308,16 @@ async function writePopupOnTop(enabled) {
 
 async function paintPopupToggle() {
   if (!popupToggle) return;
-  popupToggle.classList.toggle('on', await readPopupOnTop());
+  paintToggle(popupToggle, await readPopupOnTop());
 }
 
 popupToggle?.addEventListener('click', async () => {
-  const next = !popupToggle.classList.contains('on');
-  popupToggle.classList.toggle('on', next);
+  const next = !toggleOn(popupToggle);
+  paintToggle(popupToggle, next);
   try {
     await writePopupOnTop(next);
   } catch {
-    popupToggle.classList.toggle('on', !next);
+    paintToggle(popupToggle, !next);
   }
 });
 

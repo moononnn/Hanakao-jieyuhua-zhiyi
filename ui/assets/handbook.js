@@ -7,47 +7,82 @@
 import { hana } from './sdk.js';
 
 const $ = (id) => document.getElementById(id);
-const WALL_TIMEOUT = 120000;
-const ASK_TIMEOUT = 90000;
+const WALL_IDLE_MS = 90000;
+const ASK_IDLE_MS = 90000;
+// 总闸：只防挂死。后端挑卡现在按“还在吐字就接着等”算，最长能给到五分钟，
+// 这里再留一团缓冲，不要反过来当时间到就断。
+const REQUEST_HARD_MS = 6 * 60 * 1000;
 const VISIBLE_ROWS = 8;
 
-const state = { data: null, tags: [], current: null, history: [], showAll: false, chat: false, ovAll: false };
+const state = { data: null, tags: [], current: null, history: [], showAll: false, chat: false, ovAll: false, scope: 'latest' };
 // 已经打过招呼的卡片：同一条不重复开场白。
 const greeted = new Set();
 
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-async function request(path, body, timeoutMs) {
+/**
+ * 边读边等：后台是先吐一个空格再每十秒心跳一下，最后才把 JSON 追上去。
+ * 所以判据不是“一共等了多久”，而是“多久没收到新东西”。慢模型写得慢不算失败。
+ */
+async function readStreamText(response, onChunk) {
+  const body = response.body;
+  if (!body || typeof body.getReader !== 'function') return await response.text();
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let out = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      out += decoder.decode(value, { stream: true });
+      onChunk?.();
+    }
+  }
+  out += decoder.decode();
+  return out;
+}
+
+async function request(path, body, idleMs = WALL_IDLE_MS) {
   await hana.ready();
   const controller = new AbortController();
-  let timer;
+  let idleTimer;
+  let hardTimer;
+  let timedOut = false;
+  const armIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, idleMs);
+  };
   try {
     const options = body === undefined
       ? { method: 'GET', signal: controller.signal }
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal };
-    const work = (async () => {
-      const response = await hana.api.fetch(path, options);
-      let payload;
-      try {
-        // 后台用流式回包：开头可能有空白心跳，JSON.parse 会跳过前导空白。
-        payload = await response.json();
-      } catch {
-        throw new Error('返回内容读不出来，稍后再试。');
-      }
-      if (!response.ok || payload?.ok !== true) {
-        throw new Error(typeof payload?.error === 'string' && payload.error ? payload.error : '这次没读出来，稍后再试。');
-      }
-      return payload;
-    })();
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        reject(new Error('等太久了，没等到结果。再试一次。'));
-      }, timeoutMs);
-    });
-    return await Promise.race([work, timeout]);
+    armIdle();
+    hardTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_HARD_MS);
+    const response = await hana.api.fetch(path, options);
+    const raw = await readStreamText(response, armIdle);
+    let payload;
+    try {
+      // 后台用流式回包：开头可能有空白心跳，JSON.parse 会跳过前导空白。
+      payload = JSON.parse(raw);
+    } catch {
+      throw new Error('返回内容读不出来，稍后再试。');
+    }
+    if (!response.ok || payload?.ok !== true) {
+      throw new Error(typeof payload?.error === 'string' && payload.error ? payload.error : '这次没读出来，稍后再试。');
+    }
+    return payload;
+  } catch (error) {
+    if (timedOut) throw new Error('等太久了，后台一直没有新消息过来。再点一次试试。');
+    throw error;
   } finally {
-    clearTimeout(timer);
+    if (idleTimer) clearTimeout(idleTimer);
+    if (hardTimer) clearTimeout(hardTimer);
   }
 }
 
@@ -115,12 +150,46 @@ function renderVersionLine(data, overview) {
     box.innerHTML = '';
     return;
   }
-  const note = data.upToDate
-    ? '你装的就是这一版'
-    : data.installed
-      ? `你装的是 ${data.installed}，这一版还没装上`
-      : '你装的是哪版没读到';
+  // 装的那版和公开最新对不上是常态：内测包、OTA 热更新都在 release 列表外面。
+  const here = String(data.installed || '').trim();
+  const same = here && here.replace(/^v/i, '') === String(overview.version || '').replace(/^v/i, '');
+  const note = !here
+    ? '你装的是哪版没读到'
+    : same
+      ? '你装的就是这一版'
+      : data.upToDate
+        ? `你装的是 ${here}，比公开这版还新`
+        : `你装的是 ${here}，这一版还没装上`;
   box.innerHTML = `<span class="hb-ver-tag">${esc(overview.version)}</span><span class="hb-ver-note">${esc(note)}</span>`;
+  box.hidden = false;
+}
+
+/**
+ * 「最新这版 / 更早几版」两档：只选一个，所以用分段按钮组。
+ * 第二档跟「装不装最新」无关：它就是让人往前翻。之前做成「我漏掉的」，
+ * 结果装得比公开新时它被灰住，人反而没地方看历史版本。
+ */
+function renderScope(data) {
+  const box = $('hb-scope');
+  if (!box) return;
+  if (!data) {
+    box.hidden = true;
+    return;
+  }
+  const total = Number(data.totalReleases) || 0;
+  box.querySelectorAll('button[data-value]').forEach((btn) => {
+    const value = btn.dataset.value === 'history' ? 'history' : 'latest';
+    btn.setAttribute('aria-pressed', String(value === state.scope));
+    if (value === 'history') {
+      btn.textContent = '更早几版';
+      // 只有一版可看时才真的没得翻。
+      btn.disabled = total <= 1;
+      btn.title = total > 1 ? '往前翻最近几版改了什么' : '目前只有这一版可看';
+    } else {
+      btn.disabled = false;
+      btn.title = '只看最新这一版改了什么';
+    }
+  });
   box.hidden = false;
 }
 
@@ -156,6 +225,37 @@ function renderOverview(overview) {
   }
 }
 
+/**
+ * 头部那一句：看哪一档、漏了多少、这一版挑出几条。两个档位分开写了，
+ * 因为「最新这版」该直接讲这一版，「我漏掉的」该先交代跨了几版。
+ */
+function renderLede(data) {
+  const lede = $('hb-lede');
+  const here = String(data?.installed || '').trim();
+  const latest = String(data?.overview?.version || '');
+  const behind = Boolean(data?.baseline) && !data?.upToDate && data?.newerCount > 0;
+
+  if (state.scope === 'latest') {
+    if (!latest) {
+      lede.textContent = '';
+      return;
+    }
+    const ahead = behind ? `你落下了 <b>${data.newerCount} 个版本</b>，先看最新这版。` : '';
+    lede.innerHTML = `${ahead}最新这版 <b>${esc(latest)}</b>，挑出 <b>${data.totalCards} 条</b>你摸得到的。`;
+    return;
+  }
+
+  // 往前翻：先交代翻到哪儿了，再报条数。
+  const list = Array.isArray(data.versions) ? data.versions : [];
+  const newest = list[0]?.version || '';
+  const oldest = list[list.length - 1]?.version || '';
+  const span = list.length > 1
+    ? `最近 ${list.length} 版，<b>${esc(oldest)}</b> 到 <b>${esc(newest)}</b>`
+    : `只有 <b>${esc(newest)}</b> 这一版`;
+  const tail = behind ? `<em>你装的 ${esc(here)} 后面还有 ${data.newerCount} 版。</em>` : '';
+  lede.innerHTML = `${span}，挑出 <b>${data.totalCards} 条</b>你摸得到的。${tail}`;
+}
+
 function render() {
   const data = state.data;
   const lede = $('hb-lede');
@@ -173,6 +273,7 @@ function render() {
     $('hb-empty').hidden = false;
     renderVersionLine(data || {}, data?.overview);
     renderOverview(data?.overview);
+    renderScope(data);
     const failed = data?.versions?.find((row) => row.error);
     $('hb-empty').innerHTML = failed
       ? `<b>这版没读出来</b>${esc(failed.error)}<br>确认网络通了、内容模型也选好了，点上面的「再试一次」。`
@@ -181,19 +282,12 @@ function render() {
     return;
   }
 
-  if (data.baseline) {
-    lede.innerHTML = data.upToDate
-      ? `你装的是 <b>${esc(data.installed || data.baseline.version)}</b>，已经是最新的。<em>下面是这一版你能摸到的东西。</em>`
-      : `你上次看是 <b>${esc(data.baseline.version)}</b>，跨了 <b>${data.newerCount} 个版本</b>，挑出 <b>${data.totalCards} 条</b>你摸得到的。<em>其余是内部修整和兼容处理。</em>`;
-  } else if (data.upToDate) {
-    lede.innerHTML = `已经是最新的。<em>下面是这一版你能摸到的东西。</em>`;
-  } else {
-    lede.innerHTML = `不知道你上次看的是哪版，先把最近 <b>${data.versions.length} 个版本</b>讲一遍，挑出 <b>${data.totalCards} 条</b>你摸得到的。`;
-  }
+  renderLede(data);
 
   $('hb-empty').hidden = true;
   renderVersionLine(data, data.overview);
   renderOverview(data.overview);
+  renderScope(data);
 
   const highlights = data.wall.highlights.slice(0, 3);
   $('hb-top3').innerHTML = highlights.map(leadHtml).join('');
@@ -240,7 +334,18 @@ function render() {
   }
 
   const failed = data.versions.filter((row) => row.error);
-  setStatus(failed.length ? `${failed.length} 个版本没读出来：${failed.map((row) => row.version).join('、')}` : '', { error: failed.length > 0 });
+  // 没挑出来的版现在会拿原文条目暂位：卡片在，只是没经过模型。说清楚它是退一步的样子，
+  // 不要看上去像“成功了”，也不要让人以为这一版什么都没有。
+  const degraded = failed.filter((row) => row.cardCount > 0);
+  const names = failed.map((row) => row.version).join('、');
+  setStatus(
+    failed.length === 0
+      ? ''
+      : degraded.length === failed.length
+        ? `${names} 这版没挑出来，先拿原文条目摆着；换条快点的内容模型再点一次会更好读。`
+        : `${failed.length} 个版本没读出来：${names}`,
+    { error: failed.length > 0 },
+  );
 }
 
 function findCard(id) {
@@ -470,7 +575,7 @@ async function ask() {
         card,
         tags: state.tags,
         history: state.history.slice(-8),
-      }, ASK_TIMEOUT);
+      }, ASK_IDLE_MS);
       removeTyping();
       pushBubble('sys', payload.content);
       state.history.push({ role: 'assistant', content: payload.content });
@@ -491,22 +596,45 @@ async function ask() {
   await send();
 }
 
-async function loadWall({ rebuild = false } = {}) {
-  setStatus(rebuild ? '正在重新挑这一版的卡片…' : '正在读 Hana 的更新说明…', { busy: true });
+async function loadWall({ rebuild = false, refresh = false, scope = state.scope } = {}) {
+  state.scope = scope === 'history' ? 'history' : 'latest';
+  const params = [];
+  if (rebuild) params.push('rebuild=1');
+  if (refresh) params.push('refresh=1');
+  params.push(state.scope === 'history' ? 'scope=history' : 'scope=latest');
+  const suffix = params.length ? `?${params.join('&')}` : '';
+  const refreshBtn = $('hb-refresh');
+  if (refreshBtn) refreshBtn.disabled = true;
+  setStatus(
+    rebuild ? '正在重新挑这一版的卡片…' : refresh ? '正在问 GitHub 要最新说明…' : '正在读 Hana 的更新说明…',
+    { busy: true },
+  );
   $('hb-rebuild').hidden = true;
+  // 模型慢的时候得让人知道它在干活，不然一分钟没动静就像卡死了。
+  // 后端最多跑两轮（各一百秒和九十秒），这里照实说时长，别再让人以为要等五分钟。
+  const slowTimer = window.setTimeout(() => {
+    setStatus('这条模型写得慢，还在挑。最多三分钟，出不来我就先拿原文条目摆着。', { busy: true });
+  }, 25000);
   try {
-    const data = await request(`/handbook/wall${rebuild ? '?rebuild=1' : ''}`, undefined, WALL_TIMEOUT);
+    const data = await request(`/handbook/wall${suffix}`, undefined, WALL_IDLE_MS);
     state.data = data;
     state.tags = data.versions.map((row) => row.tag);
     state.showAll = false;
     state.ovAll = false;
     render();
     if (data.upToDate) setStatus(data.installed ? `你装的 ${data.installed} 已经是最新的。` : '已经是最新的。');
+    else if (state.scope === 'latest') setStatus(`最新这版挑出 ${data.totalCards} 条。${data.newerCount ? `你后面还漏了 ${data.newerCount} 版。` : ''}`);
     else if (data.totalCards) setStatus(`读到 ${data.versions.filter((row) => row.cardCount > 0).length} 个版本，挑出 ${data.totalCards} 条。`);
   } catch (error) {
-    state.data = null;
-    render();
+    // 刷新失败不该把已经看到的内容清掉：墙还在，只是这次没拉到新的。
+    if (!state.data) {
+      render();
+      renderScope(null);
+    }
     setStatus(error?.message || '这次没读出来，稍后再试。', { error: true });
+  } finally {
+    window.clearTimeout(slowTimer);
+    if (refreshBtn) refreshBtn.disabled = false;
   }
 }
 
@@ -526,6 +654,14 @@ function bind() {
   $('hb-chat-back').addEventListener('click', () => closeChat());
   $('hb-send').addEventListener('click', ask);
   $('hb-rebuild').addEventListener('click', () => loadWall({ rebuild: true }));
+  $('hb-refresh').addEventListener('click', () => loadWall({ refresh: true }));
+  $('hb-scope').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-value]');
+    if (!btn || btn.disabled) return;
+    const next = btn.dataset.value === 'history' ? 'history' : 'latest';
+    if (next === state.scope) return;
+    void loadWall({ scope: next });
+  });
   $('hb-ta').addEventListener('input', function onInput() {
     this.style.height = 'auto';
     this.style.height = `${Math.min(this.scrollHeight, 120)}px`;

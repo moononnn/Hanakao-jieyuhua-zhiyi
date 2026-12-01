@@ -119,6 +119,13 @@
                 <p class="hb-eyebrow">知意 · 更新手记</p>
                 <h1 class="hb-wk" id="hb-title">这版更新了啥</h1>
                 <div class="hb-ver" id="hb-ver" hidden></div>
+                <div class="hb-head-tools">
+                  <div class="hb-scope segmented" id="hb-scope" role="group" aria-label="看哪几版" hidden>
+                    <button type="button" data-value="latest" aria-pressed="true">最新这版</button>
+                    <button type="button" data-value="history" aria-pressed="false">更早几版</button>
+                  </div>
+                  <button class="hb-refresh" id="hb-refresh" type="button">刷新</button>
+                </div>
                 <p class="hb-lede" id="hb-lede">点开就会读 Hana 最近的更新说明。</p>
               </header>
 
@@ -194,7 +201,7 @@
                 <p class="zy-ov-title">该你决定的，先问你</p>
                 <p class="zy-ov-desc">碰到需要你拍板的事，弹一张卡给你选，你选完它接着办。</p>
               </div>
-              <button class="zy-tg" type="button" aria-label="切换：该你决定的先问你"><i></i></button>
+              <button class="zy-tg" type="button" role="switch" aria-checked="false" aria-label="该你决定的先问你"><i></i></button>
             </div>
 
             <div class="zy-ov" id="ov-rec" role="button" tabindex="0">
@@ -203,16 +210,16 @@
                 <p class="zy-ov-title">帮你想怎么回</p>
                 <p class="zy-ov-desc">输入框上面点一下，出几句现成的话，改两个字就能发。</p>
               </div>
-              <button class="zy-tg" type="button" aria-label="切换：帮你想怎么回"><i></i></button>
+              <button class="zy-tg" type="button" role="switch" aria-checked="false" aria-label="帮你想怎么回"><i></i></button>
             </div>
 
             <div class="zy-ov" id="ov-summary" role="button" tabindex="0">
               <div class="zy-ov-mark" aria-hidden="true">简</div>
               <div class="zy-ov-copy">
-                <p class="zy-ov-title">自动整理回复</p>
-                <p class="zy-ov-desc">重点难找时，在末尾放一份整理版。原文保留。</p>
+                <p class="zy-ov-title">自动总览</p>
+                <p class="zy-ov-desc">重点难找时，在末尾放一份总览。原文保留。</p>
               </div>
-              <button class="zy-tg" type="button" aria-label="切换：自动整理回复"><i></i></button>
+              <button class="zy-tg" type="button" role="switch" aria-checked="false" aria-label="自动总览"><i></i></button>
             </div>
 
             <div class="zy-ov" id="ov-voice" role="button" tabindex="0">
@@ -221,7 +228,7 @@
                 <p class="zy-ov-title">念出来听</p>
                 <p class="zy-ov-desc">说话太累的时候，让知意把回复读给你听。</p>
               </div>
-              <button class="zy-tg" type="button" aria-label="切换：念出来听"><i></i></button>
+              <button class="zy-tg" type="button" role="switch" aria-checked="false" aria-label="念出来听"><i></i></button>
             </div>
 
             <div class="zy-ov is-static" id="ov-ball">
@@ -238,7 +245,7 @@
                 <p class="zy-ov-title">打开这个页面时，球自己亮起来</p>
                 <p class="zy-ov-desc">每次进知意都顺手把传音樱开上。你手动关掉它以后，这一次不会再自己弹回来；收起页面也不会把球带走。</p>
               </div>
-              <button id="ball-auto-open" class="zy-tg sm" type="button" aria-label="打开页面时自动开球"><i></i></button>
+              <button id="ball-auto-open" class="zy-tg sm" type="button" role="switch" aria-checked="false" aria-label="打开页面时自动开球"><i></i></button>
             </div>
 
             <div class="zy-ov-sub">
@@ -246,7 +253,7 @@
                 <p class="zy-ov-title">全屏时，弹窗也浮上来</p>
                 <p class="zy-ov-desc">开着：打游戏、看视频的时候，有事要问你也照样压在最上面。关着：跟球一个级别，全屏时不冒出来，等你退出全屏再弹。</p>
               </div>
-              <button id="popup-on-top" class="zy-tg sm" type="button" aria-label="全屏时弹窗也浮上来"><i></i></button>
+              <button id="popup-on-top" class="zy-tg sm" type="button" role="switch" aria-checked="false" aria-label="全屏时弹窗也浮上来"><i></i></button>
             </div>
 
             <div class="zy-ov" id="ov-sleep" role="button" tabindex="0">
@@ -422,11 +429,11 @@
           </section>
         </section>
 
-        <!-- 自动整理回复 -->
+        <!-- 自动总览 -->
         <section class="view" id="view-summary" aria-labelledby="summary-page-title">
           <header class="view-head">
-            <h1 id="summary-page-title">自动整理回复</h1>
-            <p>只在整理能让这轮回复更好读时，加一份整理版。</p>
+            <h1 id="summary-page-title">自动总览</h1>
+            <p>只在能让这轮回复更好读时，加一份总览。</p>
           </header>
 
           <section class="settings-section" aria-labelledby="summary-title">
@@ -434,20 +441,15 @@
               <span class="section-mark" aria-hidden="true">简</span>
               <div>
                 <p class="eyebrow">阅读负担</p>
-                <h2 id="summary-title">什么时候整理</h2>
+                <h2 id="summary-title">什么时候出总览</h2>
               </div>
             </div>
             <div class="setting-row ball-row">
               <div class="setting-copy">
-                <h3>需要时附上整理版</h3>
-                <p>回复结束后，知意自动判断值不值得整理。写得清楚就不加；重点散在几段时，收成一份放在末尾。原文保留。</p>
+                <h3>需要时附上总览</h3>
+                <p>回复结束后，知意自动判断值不值得整理。写得清楚就不加；重点散在几段时，收成一份总览放在末尾。原文保留。</p>
               </div>
-              <div class="model-controls">
-                <label class="switch">
-                  <input id="summary-enabled" type="checkbox" disabled />
-                  <span>开启</span>
-                </label>
-              </div>
+              <button id="summary-enabled" class="zy-tg" type="button" role="switch" aria-checked="false" aria-label="需要时附上总览" disabled><i></i></button>
             </div>
             <div class="status-actions">
               <p id="summary-status" class="ball-status" role="status" aria-live="polite">正在读取设置…</p>
@@ -659,6 +661,59 @@
           </section>
         </section>
 
+        <!-- 替你点：不抢鼠标的窗口操作 -->
+        <section class="view" id="view-desk" aria-labelledby="ti-ni-dian-title">
+          <header class="view-head">
+            <h1>替你点</h1>
+            <p>替你点击、替你打字，但不动你的鼠标指针，也不抢你的键盘焦点。你可以在别的窗口继续做事，它只对自己那个窗口动手。</p>
+          </header>
+
+          <section class="settings-section" id="ti-ni-dian-section" aria-labelledby="ti-ni-dian-title">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">点</span>
+              <div>
+                <p class="eyebrow">替你点</p>
+                <h2 id="ti-ni-dian-title">要不要让我替你动手</h2>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>允许替你操作窗口</h3>
+                <p>打开以后，你让我在哪个窗口里干活，我就能点那个窗口的按钮、往里写字。你的鼠标和键盘照常用，该打字打字，该切窗口切窗口，我不会插进去。</p>
+              </div>
+              <div class="segmented" id="ti-ni-dian-enabled" role="group" aria-label="替你点总开关">
+                <button type="button" data-value="on" aria-pressed="false" disabled>开着</button>
+                <button type="button" data-value="off" aria-pressed="true" disabled>关着</button>
+              </div>
+            </div>
+            <p id="ti-ni-dian-status" class="ball-status" role="status" aria-live="polite">还没读过状态。</p>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>我的分寸</h3>
+                <p>我不会自己找窗口动手。你没说哪个窗口、没说点什么，我就不动。你让我动我再动，动之前先截图看准位置，看清了才下手。</p>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>你随时能收住我</h3>
+                <p>关掉这个开关，后台立刻停，手上的动作也一起停。开着的时候你想让我停手，直接说一声，我也停。</p>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>有些窗口我吃不下</h3>
+                <p>游戏、部分网页里的输入框、自己画界面的软件，这几类收不到这种操作。遇到这种我直接说做不了，不会偷偷改用真鼠标去点你屏幕。</p>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>留痕</h3>
+                <p>我每次动手前截的图都存在本机，你随时能翻，看我到底看了什么、点了什么：<br>app-data\jiegehua-zhiyi\ti-ni-dian\shots</p>
+              </div>
+            </div>
+          </section>
+        </section>
+
         <!-- 模型和接口 -->
         <section class="view" id="view-models" aria-labelledby="content-model-title">
           <header class="view-head">
@@ -676,7 +731,7 @@
             </div>
             <div class="setting-row model-row">
               <div class="setting-copy">
-                <h3>推荐回复、判断要不要问你、长回复概括，都走这一条</h3>
+                <h3>推荐回复、判断要不要问你，都走这一条</h3>
                 <p>不选就跟着当前对话用的模型走，多数时候不用管。想省钱或者图快，就单独挑一条轻的。</p>
               </div>
               <div class="model-controls">
@@ -708,7 +763,7 @@
             <div class="setting-row model-row">
               <div class="setting-copy">
                 <h3>快速模型</h3>
-                <p>长回复概括、给对话起名这类要立刻出结果的小活走这条。会尽量让模型别想太多，跑得快，也不容易把额度耗在思考上。不选就跟着上面那条。</p>
+                <p>自动总览、给对话起名这类要立刻出结果的小活走这条。会尽量让模型别想太多，跑得快，也不容易把额度耗在思考上。不选就跟上面那条内容模型走；总览另算，它没配就退到备用模型。</p>
                 <p>这条要是用不了（额度用完、被限流、模型下线），会自动退到上面那条内容模型，再退到备用模型，不会因为一条模型卡住小功能。</p>
               </div>
               <div class="model-controls">
@@ -973,7 +1028,7 @@
 
       <form class="zy-fb-compose" id="feedback-form">
         <div class="zy-fb-inputwrap">
-          <textarea id="feedback-input" rows="2" placeholder="用大白话说就行，比如「速览那个折叠块点不开」"></textarea>
+          <textarea id="feedback-input" rows="2" placeholder="用大白话说就行，比如「总览那个折叠块点不开」"></textarea>
           <div class="zy-fb-actions">
             <button type="button" class="zy-fb-tool" id="feedback-add-image">
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="5.7" cy="6.7" r="1"/><path d="M3 12l3.3-3.1 2.5 2.3 2-1.7L14 12" stroke-linecap="round" stroke-linejoin="round"/></svg>

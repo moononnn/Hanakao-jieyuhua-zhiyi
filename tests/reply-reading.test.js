@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReadingPrompt, normalizeReadingConfig, parseReadingText, prepareReading, sourceFromAgentEnd } from '../lib/reply-reading.js';
+import { buildReadingPrompt, dropIdleVeto, mergeSingleVeto, normalizeReadingConfig, parseReadingText, prepareReading, sourceFromAgentEnd } from '../lib/reply-reading.js';
 import { createInlineReading, formatInlineReading } from '../lib/reading-card.js';
-import { stripSummaryBlocks, stripSummaryFromPayload } from '../lib/length-summary.js';
+import { stripSummaryBlocks, stripSummaryFromPayload, hasSummaryBlock } from '../lib/length-summary.js';
 
 const u = content => ({ role: 'user', content });
 const a = content => ({ role: 'assistant', content, stopReason: 'stop' });
@@ -94,7 +94,7 @@ test('同轮只附一份正文整理；关闭或开始下一轮时不附', async
     const reply = await flow.finish('session', final);
     assert.equal(calls, mode === 'disabled' ? 0 : 1);
     if (mode === 'normal') {
-      assert.match(reply.content, /这件事的结果/);
+      assert.match(reply.content, /解语花 · 知意总览/);
       assert.equal(stripSummaryBlocks(reply.content), final.content);
       assert.deepEqual(stripSummaryFromPayload({ content: reply.content }), { content: final.content });
       assert.equal(await flow.finish('session', final), undefined);
@@ -151,7 +151,7 @@ test('诊断只记事件名：短内容、SKIP、坏输出、压缩不足、重�
   assert.deepEqual(badEvents, ['model_start', 'model_done', 'output_invalid'], '坏输出要与模型跳过分开');
 
   const fatEvents = [];
-  const fatSdk = createReadingSdk('整'.repeat(701));
+  const fatSdk = createReadingSdk('整'.repeat(601));
   assert.equal(await prepareReading(fatSdk, { question: '整理散落信息', earlier: [], final: '原'.repeat(1000), mode: 'single' },
     readingModel, 'fat', event => fatEvents.push(event)), null);
   assert.deepEqual(fatEvents, ['model_start', 'model_done', 'insufficient_reduction'], '压缩不足要能认出来');
@@ -316,13 +316,13 @@ test('长源是否值得整理仍由模型判断，提示词默认 SKIP 且自�
   assert.match(prompt, /进度播报、重复措辞或近义改写、简单几个要点都不值得出卡/);
 });
 
-test('整理结果超过原文 70% 拒绝，恰好 70% 保留', async () => {
+test('整理结果超过原文 60% 拒绝，恰好 60% 保留', async () => {
   const source = { question: '整理散落信息', earlier: [], final: '原'.repeat(1000), mode: 'single' };
-  const over = createReadingSdk('整'.repeat(701));
-  assert.equal(await prepareReading(over, source, readingModel, 'over-70'), null);
+  const over = createReadingSdk('整'.repeat(601));
+  assert.equal(await prepareReading(over, source, readingModel, 'over-60'), null);
 
-  const exact = createReadingSdk('整'.repeat(700));
-  assert.equal((await prepareReading(exact, source, readingModel, 'exact-70'))?.text, '整'.repeat(700));
+  const exact = createReadingSdk('整'.repeat(600));
+  assert.equal((await prepareReading(exact, source, readingModel, 'exact-60'))?.text, '整'.repeat(600));
 });
 
 test('与最后回复或任一前段去空白后完全重复的结果都不附加', async () => {
@@ -381,13 +381,28 @@ test('实际送模型的提示词改成粗体结论加短列表，判定段与�
   assert.match(prompt, /最后一段已经完整、自足地交代答案和必要条件时，无论长短都跳过/);
   assert.match(prompt, /进度播报、重复措辞或近义改写、简单几个要点都不值得出卡/);
 
-  // 第二段：首行粗体结论、空行后短列表、每条一个语义表情、不整段加粗。
-  assert.match(prompt, /第一行用 Markdown 粗体写一句话结论/);
-  assert.match(prompt, /空一行后按实际信息列 1 到 4 条短列表/);
+  // 第二段：首行粗体总览、空行后短列表、没验必须单列、不用表情；粗体只给总览与拍板行。
+  assert.match(prompt, /第一行用 Markdown 粗体写一句话总览/);
+  assert.match(prompt, /只回答一件事：这件事成了没、能不能用、卡在哪/);
+  assert.match(prompt, /空一行后列 1 到 3 条短列表/);
   assert.match(prompt, /使用 Markdown 无序列表语法，每条以「- 」开头/);
+  assert.match(prompt, /每条不超过 30 字，一条只装一件事/);
+  assert.match(prompt, /必须单独占一条写明「没验」和它的范围/);
+  assert.match(prompt, /其余条目只放会改变读者判断或行动的信息/);
+  assert.match(prompt, /第四件起直接删掉、不要合并/);
+  assert.match(prompt, /需要作者拍板的事不放进列表/);
+  assert.match(prompt, /以加粗的「要你定：」开头/);
+  assert.match(prompt, /下面一件事一行，行首依次用①②③/);
+  assert.match(prompt, /每件不超过 25 字，最多三件/);
+  assert.match(prompt, /只有一件时直接写在「要你定：」这一行里/);
+  // 2026-11-28 作者反馈：没东西要她定也硬写一行。现在只在真有事时写这一段。
+  assert.match(prompt, /交代归属这一段只在真有事要他拍板时才写/);
+  assert.match(prompt, /这一段整段不写/);
+  assert.doesNotMatch(prompt, /也要用一句话写明他不用动/);
   assert.match(prompt, /每行一条、一条只讲一类信息，同类合并/);
-  assert.match(prompt, /贴合该类别的表情作路标/);
-  assert.match(prompt, /标签和少量关键短语加粗，不整段加粗，不堆表情/);
+  assert.match(prompt, /不要用表情符号/);
+  assert.match(prompt, /粗体只留给第一行总览和要作者拍板的那一行/);
+  assert.doesNotMatch(prompt, /表情作路标/, '表情路标已撤掉');
 
   // 不强凑栏目；未验不标完成；像素透明度这类细节留原文而不是删掉。
   assert.match(prompt, /不为「已做／待验／下一步」硬凑栏目/);
@@ -451,7 +466,7 @@ test('整理块包成引用后，每条 Markdown 短条各自成 > - 行，空�
   const formatted = formatInlineReading({ mode: 'result', text: readingText, modelNote: 'fixture-b' });
   const lines = formatted.split('\n');
 
-  assert.equal(lines[0], '> **知意整理 · 这件事的结果**', '标题只用卡片自带那一条');
+  assert.equal(lines[0], '> **🌸 解语花 · 知意总览**', '标题只用卡片自带那一条');
   assert.equal(lines[1], '>');
   assert.equal(lines[2], '> **花饰已改，显示还没核对。**', '结论的粗体不能被拆掉');
   assert.equal(lines[3], '>', '原文空行要保留');
@@ -468,4 +483,89 @@ test('整理块包成引用后，每条 Markdown 短条各自成 > - 行，空�
 
   // 新的粗体/短条排版仍要被速览清理认成整块：回灌上下文时不能留下粗体、表情或脚注。
   assert.equal(stripSummaryBlocks(`原正文\n\n${formatted}`), '原正文');
+});
+
+test('拍板多件时逐行分开：不混入列表、逐行带引用前缀，且整块能被清理干净', () => {
+  const readingText = [
+    '**三件事待你拍板。**',
+    '',
+    '- 改动清单不搬进列表。',
+    '- 未验部分保留在结论里。',
+    '',
+    '**要你定：**',
+    '① 条目还嫌多就再收到两条',
+    '② 拍板段要不要单独配色',
+    '③ 备用模型那行脚注留不留',
+  ].join('\n');
+  const formatted = formatInlineReading({ mode: 'single', text: readingText, modelNote: '' });
+  const lines = formatted.split('\n');
+
+  assert.equal(lines[0], '> **🌸 解语花 · 知意总览**');
+  assert.equal(lines.filter(line => line.startsWith('> - ')).length, 2, '拍板项不能被算进列表');
+  assert.ok(lines.includes('> **要你定：**'), '拍板行单独成行');
+  const veto = lines.filter(line => /^> [①②③]/.test(line));
+  assert.equal(veto.length, 3, '每件事各自一行，圈号召回可数');
+  assert.deepEqual(veto, [
+    '> ① 条目还嫌多就再收到两条',
+    '> ② 拍板段要不要单独配色',
+    '> ③ 备用模型那行脚注留不留',
+  ]);
+  assert.equal(stripSummaryBlocks(`原正文\n\n${formatted}`), '原正文', '多行拍板段也要随整块被摘掉');
+});
+
+test('只列了一件要定的事时，圈号和标题行合成一行，不再留个孤零零的①', () => {
+  const single = '**总览。**\n\n- 一条要点。\n\n**要你定：**\n① 是否按此思路出一版具体落点。';
+  assert.equal(
+    mergeSingleVeto(single),
+    '**总览。**\n\n- 一条要点。\n\n**要你定：**是否按此思路出一版具体落点。',
+    '单独一条要并回标题行并去掉圈号',
+  );
+
+  const two = '**总览。**\n\n**要你定：**\n① 甲事\n② 乙事';
+  assert.equal(mergeSingleVeto(two), two, '两件要定的事保留分条');
+
+  const spaced = '**总览。**\n\n**要你定：**\n\n① 甲方还是乙方';
+  assert.equal(mergeSingleVeto(spaced), '**总览。**\n\n**要你定：**甲方还是乙方', '中间隔着空行也要能合');
+
+  const none = '**总览。**\n\n- 一条要点。';
+  assert.equal(mergeSingleVeto(none), none, '没有拍板段时一字不动');
+});
+
+test('没事要他定的「要你定」段整段删掉，真有事的一个字不动', () => {
+  // 2026-11-28 作者反馈：没东西要她定也硬写一行。提示词约束压不住体裁惯性，这里兑一道。
+  const idle = '**总览。**\n\n- 一条要点。\n\n**要你定：**你不用动，等下一次回复出来看一眼就行。';
+  assert.equal(dropIdleVeto(idle), '**总览。**\n\n- 一条要点。', '整段空话就连标题一起删');
+
+  const idleNext = '**总览。**\n\n- 一条要点。\n\n**要你定：**\n你不用动。\n';
+  assert.equal(dropIdleVeto(idleNext), '**总览。**\n\n- 一条要点。', '标题单独占行也能删');
+
+  const real = '**总览。**\n\n**要你定：**\n① 配色用暖的还是冷的';
+  assert.equal(dropIdleVeto(real), real, '真有事要定的保留');
+
+  const single = '**总览。**\n\n**要你定：**是否按这个思路做下去';
+  assert.equal(dropIdleVeto(single), single, '没有「不用」开头的不动');
+
+  const mixed = '**总览。**\n\n**要你定：**你不用动，但下次要你确认配色。';
+  assert.equal(dropIdleVeto(mixed), mixed, '带转折的不当空话删');
+
+  const none = '**总览。**\n\n- 一条要点。';
+  assert.equal(dropIdleVeto(none), none, '没有拍板段时一字不动');
+});
+
+test('新抬头叫「🌸 解语花 · 知意总览」，上一版的 ✿ 与旧两种历史卡仍认得出、摘得净', () => {
+  const heads = ['🌸 解语花 · 知意总览', '✿ 解语花 · 知意总览', '知意整理版', '知意整理 · 这件事的结果'];
+  for (const head of heads) {
+    const block = `> **${head}**\n>\n> **结论一行。**\n> - 一条要点。`;
+    assert.equal(hasSummaryBlock(block), true, `${head} 要能被认成整理卡`);
+    assert.equal(stripSummaryBlocks(`原正文\n\n${block}`), '原正文', `${head} 要能整块摘净`);
+  }
+});
+
+test('请求体里带新抬头的历史也会被洗掉，不只认旧的「知意整理」', () => {
+  const payload = {
+    messages: [{ role: 'assistant', content: '原正文\n\n> **🌸 解语花 · 知意总览**\n>\n> **结论。**\n> - 要点。' }],
+  };
+  const cleaned = stripSummaryFromPayload(payload);
+  assert.notEqual(cleaned, payload, '要能识别新抬头并返回新对象');
+  assert.equal(cleaned.messages[0].content, '原正文');
 });
