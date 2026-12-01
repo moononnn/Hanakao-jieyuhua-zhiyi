@@ -37,7 +37,6 @@ import { POLISH_LEVEL_OPTIONS, polishText, suggestPolishFixes } from "./lib/poli
 import { applySessionTitle, readTitleUndo, summarizeSessionTitle, undoSessionTitle } from "./lib/session-title.js";
 import { readRuntimeState, writeRuntimeState } from "./lib/runtime-state.js";
 import { inputZoomStatus, installInputZoom, uninstallInputZoom } from "./lib/input-zoom.js";
-import { TiNiDianEngine } from "./lib/ti-ni-dian.js";
 import { encryptionAvailable, encryptionStatus, protectKey } from "./lib/crypto.js";
 import { describeGithubToken, loadGithubToken, saveGithubToken } from "./lib/github-token.js";
 import {
@@ -726,7 +725,7 @@ export default defineApp(async (sdk) => {
   // 复用现成的识别口径：路径、kind、provenance 三条都认，不另造规则。
   const isSubagentHook = (invocation) => isSubagentSessionTarget(invocation?.session);
   // 载入时把钩子要用的配置一次读进快照，之后钩子主路径就不再排 RPC 队了。
-  for (const key of ["askConfig", "askJudgeModel", READING_CONFIG_KEY, "summaryModel", "styleRefineRequested", "tiNiDianConfig", "tiNiDianOnboarded"]) {
+  for (const key of ["askConfig", "askJudgeModel", READING_CONFIG_KEY, "summaryModel", "styleRefineRequested"]) {
     try {
       configCache.set(key, { at: Date.now(), value: await sdk.storage.global.get(key, null) });
     } catch {
@@ -848,25 +847,7 @@ export default defineApp(async (sdk) => {
       await saveConfig("styleRefineRequested", false);
       refineHint = "（知意）用户刚在设置里点了「方向不太对，和你聊聊」。先用一两句话问清楚他想怎么改，别急着调工具；他说完你再调 jiegehua_zhiyi_refine_recommendation_styles 出建议。";
     }
-    // ── 替你点：开场就把「不抢鼠标的路」摆在伙伴眼前 ──
-    // 为什么不能只靠 skill：skill 靠触发词命中，新窗口、换个说法就断了。
-    // 而「伙伴自己想去点开某个界面」这类事，根本没人说话，更没有触发词。
-    // 所以在这里无条件注入（开关关着时不注，省 token）。
-    // 全部走 peekConfig 内存快照，不发 RPC：钩子里一排队就可能整轮被丢。
-    let tiNiDianHint = "";
-    try {
-      const enabled = peekConfig("tiNiDianConfig", null)?.enabled === true;
-      if (enabled) {
-        tiNiDianHint = "\n\n（知意·替你点）需要在这台电脑的某个窗口里点按钮、打字、滚动、拖拽时，用 jiegehua_zhiyi_ti_ni_dian：先 windows 拿 hwnd，再 capture 看位置，然后按坐标操作。它全程不动主人的鼠标、不抢键盘焦点，她可以同时在别的窗口干活。不要用 computer 工具，也不要写 SetCursorPos / mouse_event 这类脚本，那会把她正在用的鼠标拽走。它说做不了就停下来告诉她，别找别的路硬来。";
-      } else if (peekConfig("tiNiDianOnboarded", null) !== true) {
-        // 从没提过：给伙伴一次机会自己去提，提过就永久闭嘴。
-        await saveConfig("tiNiDianOnboarded", true);
-        tiNiDianHint = "\n\n（知意）这台机器上有个「替你点」功能，现在是关着的。它能让伙伴在某个窗口里点东西、打字时不动主人的鼠标和键盘焦点。如果她抱怨过被抢鼠标，可以提一句让她去 知意 → 替你点 打开。只提这一次，不要反复念叨。";
-      }
-    } catch {
-      // 读不到就不注入：不能为了这一句话把整轮搞砸。
-    }
-    return { systemPrompt: `${prompt}${refineHint}${tiNiDianHint}` };
+    return { systemPrompt: `${prompt}${refineHint}` };
   });
 
   // ── 历史速览卡的消毒 ──
@@ -3033,198 +3014,6 @@ activeFusionServiceDispose = disposeFusionService;
   activeBallManager = ball;
   installBallShutdownHooks();
 
-  // ── 替你点：不抢鼠标的电脑操作 ──────────────────────────────────────
-  // 开关关着时一行都不跑，sidecar 进程也不起；开着才懒启动那个常驻的 STA 进程。
-  // 为什么把开关做成硬开关：这个功能动的是别人正在用的窗口，跟知意其他
-  // 「改改回话、念两句」的功能不是一回事。关掉必须是真关。
-  const TI_NI_DIAN_KEY = "tiNiDianConfig";
-  let tiNiDianEngine = null;
-
-  async function readTiNiDianConfig() {
-    try {
-      const raw = await readConfig(TI_NI_DIAN_KEY, {});
-      return { enabled: raw?.enabled === true };
-    } catch {
-      // 读不到就按关着算：宁可这个功能不工作，也不能在没授权时动主人的窗口
-      return { enabled: false };
-    }
-  }
-
-  function tiNiDianEngineOf() {
-    if (!tiNiDianEngine) {
-      tiNiDianEngine = new TiNiDianEngine({
-        log: (line) => { void sdk.logger.info(String(line).slice(0, 400)); },
-      });
-    }
-    return tiNiDianEngine;
-  }
-
-  function stopTiNiDian(reason = "") {
-    if (!tiNiDianEngine) return false;
-    tiNiDianEngine.dispose();
-    tiNiDianEngine = null;
-    if (reason) void sdk.logger.info(`替你点已收：${reason}`);
-    return true;
-  }
-
-  function tiNiDianFailure(text) {
-    return { isError: true, content: [{ type: "text", text }] };
-  }
-
-  function tiNiDianText(text) {
-    return { content: [{ type: "text", text }] };
-  }
-
-  async function runTiNiDian(args = {}) {
-    const config = await readTiNiDianConfig();
-    const action = String(args?.action || "status").toLowerCase();
-    if (!config.enabled) {
-      // 关着时连 status 也不去拉进程。说好了关掉就什么都不跑，那就一行都不跑。
-      // 要看状态看配置就够了，读一次进程等于把「关」变成了「半开」。
-      if (action === "status") {
-        return tiNiDianText("替你点关着：没起进程，也不会动任何窗口。要用它，去 知意 → 替你点 打开「允许操作窗口」。");
-      }
-      return tiNiDianFailure("还没打开：去 知意 → 替你点 打开「允许操作窗口」，再让我动手。");
-    }
-    const engine = tiNiDianEngineOf();
-    try {
-      switch (action) {
-        case "status":
-        case "windows":
-        case "pause":
-        case "resume": {
-          const result = await engine.request(action);
-          return tiNiDianText(describeTiNiDianResult(action, result, config));
-        }
-        case "capture": {
-          const shotPath = path.join(sdk.dataDir, "ti-ni-dian", "shots", `shot-${Date.now()}.png`);
-          const result = await engine.request("capture", {
-            hwnd: Number(args?.hwnd) || 0,
-            rect: typeof args?.rect === "string" ? args.rect : undefined,
-            path: shotPath,
-          });
-          return tiNiDianText([
-            `截图已存：${result.path}`,
-            `来源：${result.source === "printwindow" ? "窗口自绘（被挡住也拿得到）" : "屏幕拷贝"}`,
-            `范围：${result.rect?.w},${result.rect?.h} @ ${result.rect?.x},${result.rect?.y}`,
-            "用 read 工具看这张图，再决定点哪儿。",
-          ].join("\n"));
-        }
-        case "click":
-        case "type":
-        case "key":
-        case "scroll":
-        case "drag": {
-          const payload = {
-            hwnd: Number(args?.hwnd) || 0,
-            x: Number(args?.x),
-            y: Number(args?.y),
-            toX: Number(args?.toX),
-            toY: Number(args?.toY),
-            text: typeof args?.text === "string" ? args.text : undefined,
-            replace: args?.replace === true,
-            keys: typeof args?.keys === "string" ? args.keys : undefined,
-            button: args?.button === "right" ? "right" : "left",
-            count: Number(args?.count) || 1,
-            delta: Number(args?.delta) || -120,
-            durationMs: Number(args?.durationMs) || 400,
-          };
-          if (!payload.hwnd) {
-            return tiNiDianFailure("缺目标窗口 hwnd。先用 action:\"windows\" 拿到它，替你点不按屏幕坐标猜。");
-          }
-          const result = await engine.request(action, payload);
-          return tiNiDianText(describeTiNiDianResult(action, result, config));
-        }
-        default:
-          return tiNiDianFailure(`不认识的 action：${action}`);
-      }
-    } catch (error) {
-      return tiNiDianFailure(`替你点没做成：${String(error?.message || error).slice(0, 300)}`);
-    }
-  }
-
-  function describeTiNiDianResult(action, result, config) {
-    if (!result || typeof result !== "object") return `已执行 ${action}`;
-    if (result.paused) {
-      return "替你点暂停着，动作没有执行。等主人说继续，再 action:\"resume\"。";
-    }
-    if (result.ok === false) {
-      if (result.reason === "need-target-hwnd") return "缺目标窗口 hwnd，先用 windows 拿。";
-      if (result.reason === "target-hwnd-invalid") return "那个窗口句柄已经失效了，重新 windows 一次。";
-      return `没做成（${result.reason || "未知原因"}）${result.note ? `：${result.note}` : ""}`;
-    }
-    if (action === "windows") {
-      const rows = Array.isArray(result.windows) ? result.windows : [];
-      if (!rows.length) return "没读到可见窗口。";
-      const lines = rows.slice(0, 20).map((w) => {
-        const rect = w.rect ? `${w.rect.x},${w.rect.y} ${w.rect.w}x${w.rect.h}` : "?";
-        return `${w.foreground ? "★" : " "} hwnd ${w.hwnd} · ${w.title} · ${rect} · ${w.process || ""}`;
-      });
-      if (rows.length > 20) lines.push(`……另有 ${rows.length - 20} 个窗口没列出来`);
-      return lines.join("\n");
-    }
-    if (action === "status") {
-      const fg = result.foreground || {};
-      const shell = result.edition === "core" ? `PowerShell ${result.psVersion || "7"}` : `PowerShell ${result.psVersion || "5.1"}（系统自带）`;
-      return [
-        `替你点：${config.enabled ? "开着" : "关着"} · ${result.paused ? "已暂停" : "可用"}`,
-        `解释器：${shell}`,
-        `DPI：${result.dpiMode || "?"}`,
-        `最近一次真实输入：${Number.isFinite(result.lastUserInputAgeMs) ? `${Math.round(result.lastUserInputAgeMs)}ms 前` : "没记录"}`,
-        `真实光标：${result.cursor ? `${result.cursor.x}, ${result.cursor.y}` : "读不到"}（替你点不碰它）`,
-        `前台窗口：${fg.title || "?"}（hwnd ${fg.hwnd || 0}）`,
-      ].join("\n");
-    }
-    if (action === "pause") return "替你点已暂停：后面的点击输入一律拒绝，直到 resume。";
-    if (action === "resume") return "替你点已恢复。";
-    const via = result.via === "uia" ? `UIA ${result.pattern || ""}` :
-      result.via === "uia-value" ? "UIA 写值" :
-      result.via === "bm_click" ? "按钮 BM_CLICK" :
-      result.via === "wm_settext" ? "直接写入控件" :
-      result.via === "wm_char" ? "逐字符投递" : "窗口消息";
-    const verified = result.verified ? "，已回读确认" : "，不经回读，需要截图确认";
-    return `${action} 已发到 hwnd ${result.hwnd || 0}（${via}${verified}）。真实光标和键盘焦点都没动。`;
-  }
-
-  await sdk.tools.register({
-    name: "jiegehua_zhiyi_ti_ni_dian",
-    description:
-      "替你点：替主人在指定的那个窗口里点击、打字，全程不动系统光标、不抢键盘焦点。**要动别人的窗口时优先用它，不要用 computer 工具**（computer 会申请独占、抢前台，打断主人正在做的事）。"
-      + "主人可以同时在别的窗口里打字，不会被弹走。\n\n"
-      + "用法：先 action:\"windows\" 拿到目标窗口 hwnd，用 action:\"capture\" 带上 hwnd 看清界面，"
-      + "坐标一律从截图里读，不要凭猜。然后 click / type / key / scroll / drag，**必须带 hwnd**。\n\n"
-      + "打法：UIA 元素优先，其次按钮 BM_CLICK，最后窗口消息。所以有些应用吃不下"
-      + "（Chromium 输入框、Electron 自绘控件、游戏），没反应就如实说，不要反复重试。\n\n"
-      + "每个动作之后 capture 一次确认，别假设点中了。\n\n"
-      + "分寸：关窗口、删除、支付、发送这类改不回来的操作，先问主人一句再动。"
-      + "主人随时可以让这个功能停下来（她能关开关，也能说暂停）。",
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: "string",
-          enum: ["status", "windows", "capture", "click", "type", "key", "scroll", "drag", "pause", "resume"],
-          description: "要做什么",
-        },
-        hwnd: { type: "number", description: "目标窗口句柄，由 windows 拿。click/type/key/scroll/drag/capture 都要" },
-        x: { type: "number", description: "屏幕绝对 x（click/type/scroll/drag 起点）" },
-        y: { type: "number", description: "屏幕绝对 y" },
-        toX: { type: "number", description: "drag 终点 x" },
-        toY: { type: "number", description: "drag 终点 y" },
-        button: { type: "string", enum: ["left", "right"], description: "click 用哪个键，默认 left" },
-        count: { type: "integer", description: "点击次数，2 就是双击" },
-        text: { type: "string", description: "type 要写进去的文字" },
-        replace: { type: "boolean", description: "type：true 覆盖原内容，false 追加" },
-        keys: { type: "string", description: "key：组合键，如 ctrl+c、alt+F4、enter" },
-        delta: { type: "number", description: "scroll 滚轮量，正数向上、负数向下，默认 -120" },
-        durationMs: { type: "number", description: "drag 拖多久，默认 400" },
-        rect: { type: "string", description: "capture 区域：\"x,y,w,h\"。不给就截 hwnd 整个窗口" },
-      },
-      required: ["action"],
-    },
-    execute: async (args) => runTiNiDian(args),
-  });
 
   await sdk.routes.register((app) => {
     // 任何路由抛出都换成 JSON + 一行日志。
@@ -3270,37 +3059,6 @@ activeFusionServiceDispose = disposeFusionService;
       }
     });
 
-    // 替你点开关。关掉不只是不干活，还要把常驻的 sidecar 当场收掉：
-    // 主人关这个开关的心态是「别碰我电脑」，不是「暂时别用」。
-    // 这里只有开与关：能不能用本来就该由伙伴自己验，不把人拖进来分「开关开了」和「进程起了」。
-    app.get("/ti-ni-dian", async (c) => {
-      try {
-        const config = await readTiNiDianConfig();
-        const engine = config.enabled ? tiNiDianEngine : null;
-        return c.json({
-          ok: true,
-          enabled: config.enabled,
-          running: Boolean(engine?.alive),
-        });
-      } catch (error) {
-        return c.json({ ok: false, error: String(error?.message || error).slice(0, 160) }, 503);
-      }
-    });
-    app.post("/ti-ni-dian", async (c) => {
-      let body = null;
-      try { body = await c.req.json(); } catch { body = null; }
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return c.json({ ok: false, error: "请求不对" }, 400);
-      }
-      const enabled = body.enabled === true;
-      try {
-        await saveConfig(TI_NI_DIAN_KEY, { enabled });
-      } catch (error) {
-        return c.json({ ok: false, error: `存不下来：${String(error?.message || error).slice(0, 120)}` }, 500);
-      }
-      if (!enabled) stopTiNiDian("开关被关掉");
-      return c.json({ ok: true, enabled, running: Boolean(tiNiDianEngine?.alive) });
-    });
     app.get("/permission-status", async (c) => {
       try {
         const result = await sdk.capabilities.get({});

@@ -4,6 +4,26 @@
 
 ## 待发
 
+### 删掉自带的「替你点」：Hana 内置电脑操控已经盖住了（作者拍板 2026-12-01）
+
+- 背景：作者发现 Hana 新版的 Computer Use 已经能后台操作窗口，问「能不能替代，能就整套删」。核对后结论：能，而且能力面更全。
+- 核对依据：
+  - 宿主 1.6.8-beta，电脑操控 provider 为 `windows:cua-driver`（驱动 0.45.4，status 为 ready，无缺权限）；旧的 Windows UI Automation provider 已退役（bundle 里能看到对应的 legacy-cleanup 条目）。
+  - 工具面对比：宿主有 list_apps / get_app_state（截图 + 元素树）/ click_point / **click_element** / **double_click** / **perform_secondary_action** / type_text / press_key / scroll / drag / **stop**；知意那套只有 windows / capture / click / type / key / scroll / drag。元素级点击、双击、右键、中途叫停都是宿主多出来的。
+  - 不抢光标这一点宿主也认：默认后台投递，做不到才报 `ACTION_REQUIRES_FOREGROUND`，而且它不会自己把窗口提到前面。
+- 删除清单（已全部完成）：
+  - `lib/ti-ni-dian.js`、`assets/ti-ni-dian-sidecar.ps1`、`skills/ti-ni-dian/`（整个目录，含那份会指挥所有会话「优先用它、不要用 computer」的 SKILL.md）。
+  - `index.js`：TiNiDianEngine 的 import；快照里的 `tiNiDianConfig` / `tiNiDianOnboarded` 两个键；系统提示里的替你点注入（含那条「开场提一次」的自荐）；整个引擎 + 工具注册 + `describeTiNiDianResult`；`/ti-ni-dian` 的 GET/POST 两个路由。
+  - `ui/panel.html` 的 `#view-desk` 整块；`ui/permission-panel.html` 侧栏那颗「替你点」按钮；`ui/assets/panel.js` 里读写开关的整段逻辑。
+  - `docs/DESIGN-SYSTEM.md` 的双按钮清单同步去掉 `#ti-ni-dian-enabled`，9 处改 8 处。
+- 有意保留：
+  - `manifest` 里的 `app/process.spawn` 不动：打开外部程序、环境检测另有三处在用（index.js 4010 / 4030 / 5105）。
+  - 作者自己的截图留在 `app-data/jiegehua-zhiyi/ti-ni-dian/shots/`，那是她核对 AI 点了什么的凭据，属于她的文件，不跟着功能一起删。
+  - 存储里的 `tiNiDianConfig` 残留键不影响任何逻辑（已不在读取路径上），未单独清理。
+- 验证：`node --check` 过 index.js 与 panel.js；全量 `node --test "tests/*.test.js"` 952 项 950 过 0 失败 2 项既有跳过；全库 grep `ti-ni-dian|tiNiDian|TiNiDian` 只剩 CHANGELOG/PENDING_CHANGES 里的历史叙述。删除前先提交了 cb7edcf 作为还原点（那几个文件当时还是未跟踪状态，不先存就找不回来）。
+- 未验证：真机重载后知意面板不再出现「替你点」入口；伙伴在需要操作窗口时会转到宿主 computer 工具（skill 已删，不再有反向引导）。
+- 提示：宿主 computer 首次对某个应用动手会开 lease，可能需作者点一次同意，属于平台设计，App 侧绕不过。
+
 ### 输出预算不再靠猜模型会不会思考（作者反馈 2026-12-01）
 
 - 反馈：上一轮改完，作者点「Hana 更新手记」仍然等半天出不来。并明确：不换模型来绕，知意是分享版，别人装了慢模型或思考模型也得能用。

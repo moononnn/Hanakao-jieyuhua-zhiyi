@@ -80,7 +80,7 @@
 
 ### 已知的两处待收敛
 
-1. 布尔开关目前两种形态并存：`.zy-tg` 拨杆（概览卡 6 颗 + 设置页总览 1 颗）与 `.segmented` 的「开／关」双按钮（`#ask-display`、`#rec-display`、`#rec-input-button`、`#voice-enabled`、`#resume-enabled`、`#resume-auto`、`#ti-ni-dian-enabled`、`#custom-enabled`、`#voice-hana-key` 共 9 处）。要收敛成拨杆需逐个改 JS 读法，属于独立改动，做之前先跟作者对口径。
+1. 布尔开关目前两种形态并存：`.zy-tg` 拨杆（概览卡 6 颗 + 设置页总览 1 颗）与 `.segmented` 的「开／关」双按钮（`#ask-display`、`#rec-display`、`#rec-input-button`、`#voice-enabled`、`#resume-enabled`、`#resume-auto`、`#custom-enabled`、`#voice-hana-key` 共 8 处）。要收敛成拨杆需逐个改 JS 读法，属于独立改动，做之前先跟作者对口径。
 2. 传音樱顶栏那颗 `.ball-toggle` 是胶囊形状，带状态文字，是独立组件，不并入拨杆。
 
 ## 五、页面骨架
