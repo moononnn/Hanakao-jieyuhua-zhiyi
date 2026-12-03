@@ -211,6 +211,9 @@ const compactRow = document.querySelector('#ov-compact');
 const compactBtn = document.querySelector('#ov-compact-action');
 const compactDesc = compactRow?.querySelector('.zy-ov-desc');
 const compactDescHTML = compactDesc ? compactDesc.innerHTML : '';
+// 「装上」状态下把压缩风险那句换成重启提醒：风险在点之前已经看过，装完更怕的是
+// 以为已经生效、其实还没重启过。
+const compactDescBase = compactDescHTML.split('<span class="zy-ov-alert">')[0];
 let compactInstalled = null;
 
 const COMPACT_CODE_TEXT = {
@@ -248,7 +251,11 @@ function paintCompact(status) {
   compactRow.classList.toggle('is-off', !compactInstalled);
   compactBtn.textContent = compactInstalled ? '撤掉' : '装上';
   compactBtn.title = compactInstalled ? '点一下把菜单那一层还回去' : '把这个补丁装进当前这版 Hana';
-  setDesc(compactDescHTML);
+  setDesc(
+    compactInstalled
+      ? `${compactDescBase}<span class="zy-ov-alert">已经装进 Hana${status.version ? ` ${status.version}` : ''} 了。要完全退出 Hana（托盘也退干净）再启动一次才算生效。</span>`
+      : compactDescHTML
+  );
 }
 
 async function refreshCompactState() {
@@ -278,10 +285,11 @@ async function toggleCompact() {
       throw new Error(compactErrorText(payload));
     }
     paintCompact(payload);
-    if (compactDesc) {
-      compactDesc.textContent = wantInstalled
-        ? `装好了。完全退出 Hana 再启动（托盘也要退干净）才生效，之后点那颗圆环就直接开始压。当前 Hana ${payload.version || ''}。`
-        : '撤掉了。这个也得完全退出 Hana 再启动一次才算真撤——在那之前，页面上跑着的还是旧那一份，点圆环依旧会直接压。';
+    // 撤掉后的提醒只能这一次显：刷新就回到默认文案，不然没装过的人也会看到一句莫名其妙的
+    // 「得重启」，反把默认状态搞浑。
+    if (wantInstalled === false && compactDesc) {
+      compactDesc.innerHTML =
+        '<span class="zy-ov-alert">撤掉了。这个也得完全退出 Hana 再启动一次才算真撤——在那之前，页面上跑着的还是旧那一份，点圆环依旧会直接压。</span>';
     }
   } catch (error) {
     compactBtn.textContent = previous;

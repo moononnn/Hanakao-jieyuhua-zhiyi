@@ -4,7 +4,7 @@
 
 ## 待发
 
-- 新增「压缩键点一下就压」：概览多一行，点「装上」把一层脚本写进当前这版 Hana 的界面目录，之后输入框旁边那颗上下文圆环点一下就直接开始压缩，不必再走「先弹菜单、再点压缩」两步。涉及 `assets/one-click-compact-script.js`、`assets/install-one-click-compact.ps1`、`lib/compact-click.js`、`index.js` 三条 `/compact-click` 路由、`ui/panel.html` 的 `#ov-compact`、`ui/assets/panel-layout.js`。安装助手会先读回文件确认真在位，装不上就照实报错。界面那层只在点击后 700ms 内、页面上新出现且只有一个可点菜单项时才替用户点，一旦上游给这个菜单加了第二项就自动停手，把菜单原样留着。
+- 新增「压缩键点一下就压」：概览多一行，点「装上」把一层脚本写进当前这版 Hana 的界面目录，之后输入框旁边那颗上下文圆环点一下就直接开始压缩，不必再走「先弹菜单、再点压缩」两步。**默认不装**：App 启动时不会往 Hana 界面目录写任何东西，只有用户自己在概览上点「装上」才动手（`compactClickStatus` 只读不写），装完那行描述就固定挂一句「要完全退出 Hana 再启动一次才算生效」。涉及 `assets/one-click-compact-script.js`、`assets/install-one-click-compact.ps1`、`lib/compact-click.js`、`index.js` 三条 `/compact-click` 路由、`ui/panel.html` 的 `#ov-compact`、`ui/assets/panel-layout.js`。安装助手会先读回文件确认真在位，装不上就照实报错。界面那层只在点击后 700ms 内、页面上新出现且只有一个可点菜单项时才替用户点，一旦上游给这个菜单加了第二项就自动停手，把菜单原样留着。
 - ~~上面这条需要在真机上验收~~（2026-12-03 已验）：重启 Hana 后点圆环直接开始压，一步到位。剩下没验的是「压缩菜单将来多一项时补丁会不会停手」，那条靠候选计数把守，只有上游真给菜单加了第二项才会走到。Hana 每次更新会换 renderer 目录，补丁会消失，届时进知意点一次「装上」再重启即可。
 
 ## 记着但不在待发里的
