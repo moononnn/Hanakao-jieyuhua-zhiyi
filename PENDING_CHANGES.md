@@ -4,9 +4,12 @@
 
 ## 待发
 
+- 新增「压缩键点一下就压」：概览多一行，点「装上」把一层脚本写进当前这版 Hana 的界面目录，之后输入框旁边那颗上下文圆环点一下就直接开始压缩，不必再走「先弹菜单、再点压缩」两步。涉及 `assets/one-click-compact-script.js`、`assets/install-one-click-compact.ps1`、`lib/compact-click.js`、`index.js` 三条 `/compact-click` 路由、`ui/panel.html` 的 `#ov-compact`、`ui/assets/panel-layout.js`。安装助手会先读回文件确认真在位，装不上就照实报错。界面那层只在点击后 700ms 内、页面上新出现且只有一个可点菜单项时才替用户点，一旦上游给这个菜单加了第二项就自动停手，把菜单原样留着。
+- 上面这条需要在真机上验收：重启 Hana 后点圆环是不是直接开始压；压缩菜单将来多一项时补丁会不会停手。Hana 每次更新会换 renderer 目录，补丁会消失，届时进知意点一次「装上」再重启即可。
+
 ## 记着但不在待发里的
 
-- 输入框图片放大只下了 UI：`index.js` 的 `/input-zoom` 三条路由、`lib/input-zoom.js`、`assets/install-input-zoom.ps1`、`assets/input-zoom-script.js` 都还在包里，但已无调用方。安装那条会以 `-ExecutionPolicy Bypass` 起 `powershell.exe` 往 Hana 的 renderer 目录写脚本，属没有用处的特权写入路径，下一版该删净。
+- ~~输入框图片放大只下了 UI~~（已清）：`index.js` 的 `/input-zoom` 三条路由、`lib/input-zoom.js`、`assets/install-input-zoom.ps1`、`assets/input-zoom-script.js`、`tests/input-zoom-install.test.js` 均已删除，`.gitattributes` 的 `-text` 保护改指新的 `assets/install-one-click-compact.ps1`。现在引 `powershell.exe` 走 `-ExecutionPolicy Bypass` 的只剩「一点即压」这一条，有对应测试盯着。
 - 发布包里的 `sdk/` 只带真实 import 的 5 个文件（server-client / bus-requests / model-stream / sdk-error / rpc-error），与仓库跟踪范围一致；宿主升级 SDK 时要手工同步这 5 个，否则会悄悄落后于宿主版本。整箱备份在本机工作台外的备份目录。
 - README 里的 8 张 `attachments/*.png` 与 `TESTING.md`、`PUBLISHING.md`、`旧版功能迁移清单.md` 链接指向的文件不在包内，装好后从包内读 README 会看到死链（0.3.2 起就这样）。
 - `python/test_*.py` 6 个仍在包内（0.1.46 起遗留）。想剥掉得先让发布小工坊的测试支架认识 `python/` 目录：现在副本测试只补 `tests/`、`scripts/`、`node_modules/`、`package*.json`，一排除 `python/` 下的测试，副本里就没有 python 用例，pytest 以「NO TESTS RAN」exit 5，整条 release-tests 断掉。

@@ -1,24 +1,24 @@
-﻿# Hana draft image zoom - installer helper.
+﻿# Hana one-click compact - installer helper.
 #
 # WHY THIS FILE IS ASCII ONLY, UTF-8 WITH BOM, CRLF:
 # Windows PowerShell 5.1 (powershell.exe) decodes a BOM-less UTF-8 script with
 # the system ANSI codepage (GBK on zh-CN). A multi-byte character right before a
 # newline can swallow that newline, so the next line silently becomes part of a
-# comment. That destroyed the param block, every call fell through to "status",
-# and the UI reported "installed" while nothing had been written.
+# comment. That once destroyed a param block, every call fell through to
+# "status", and the UI reported "installed" while nothing had been written.
 # Rule: keep this file pure ASCII, save it as UTF-8 WITH BOM, keep CRLF endings,
 # and never depend on the param block alone to decide what to do.
 #
 # Usage:
-#   powershell -NoProfile -File install-input-zoom.ps1 status
-#   powershell -NoProfile -File install-input-zoom.ps1 install
-#   powershell -NoProfile -File install-input-zoom.ps1 uninstall
+#   powershell -NoProfile -File install-one-click-compact.ps1 status
+#   powershell -NoProfile -File install-one-click-compact.ps1 install
+#   powershell -NoProfile -File install-one-click-compact.ps1 uninstall
 #
 # Optional switches:
-#   -Root <path>   renderer root to operate on (default: %USERPROFILE%\.hanako\artifacts\renderer)
+#   -Root <path>   renderer root (default: %USERPROFILE%\.hanako\artifacts\renderer)
 #
 # Environment fallbacks (used when a switch did not survive parsing):
-#   HDIZ_ACTION, HDIZ_ROOT
+#   OCC_ACTION, OCC_ROOT
 #
 # Output: one JSON line on stdout.
 param(
@@ -29,15 +29,16 @@ param(
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 
-$scriptName = 'draft-image-zoom.js'
-$scriptTag = '<script src="modules/draft-image-zoom.js" data-hdiz="1"></script>'
+$scriptName = 'one-click-compact.js'
+$scriptTag = '<script src="modules/one-click-compact.js" data-occ="1"></script>'
+$marker = 'data-occ="1"'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$source = Join-Path $here 'input-zoom-script.js'
+$source = Join-Path $here 'one-click-compact-script.js'
 
 function Resolve-Action {
   param([string]$Arg)
   $value = $Arg
-  if (-not $value) { $value = $env:HDIZ_ACTION }
+  if (-not $value) { $value = $env:OCC_ACTION }
   if (-not $value) { $value = 'status' }
   return $value.Trim().ToLowerInvariant()
 }
@@ -45,7 +46,7 @@ function Resolve-Action {
 function Resolve-Root {
   param([string]$Arg)
   $value = $Arg
-  if (-not $value) { $value = $env:HDIZ_ROOT }
+  if (-not $value) { $value = $env:OCC_ROOT }
   if (-not $value) { $value = Join-Path $env:USERPROFILE '.hanako\artifacts\renderer' }
   return $value
 }
@@ -62,7 +63,11 @@ function Get-NewestRenderer {
 }
 
 function Get-Version([string]$dirName) {
-  if ($dirName -match '^(\d+\.\d+\.\d+[^-]*(?:-[a-z]+)?)') { return $Matches[1] }
+  # 1.6.9-beta-win32-x64-...  ->  1.6.9-beta
+  # 1.6.13-win32-x64-...       ->  1.6.13   (the "win" in win32 is not a tag)
+  # A greedy [a-z]+ would backtrack to "wi" and still look like a tag, so the
+  # tag has to be a known word.
+  if ($dirName -match '^(\d+\.\d+\.\d+(?:-(?:beta|alpha|rc|dev|nightly))?)') { return $Matches[1] }
   return $dirName
 }
 
@@ -80,7 +85,7 @@ function Read-Status {
   $html = Get-Content -LiteralPath $index -Raw -Encoding UTF8
   $scriptPath = Join-Path $dir.FullName ('modules\' + $scriptName)
   $scriptPresent = Test-Path -LiteralPath $scriptPath
-  $injected = $html -match 'data-hdiz="1"'
+  $injected = $html -match [regex]::Escape($marker)
   return @{
     ok = $true
     found = $true
@@ -109,8 +114,8 @@ try {
 
       $index = Join-Path $dir.FullName 'index.html'
       $html = Get-Content -LiteralPath $index -Raw -Encoding UTF8
-      if ($html -notmatch 'data-hdiz="1"') {
-        $backup = $index + '.hdiz.bak'
+      if ($html -notmatch [regex]::Escape($marker)) {
+        $backup = $index + '.occ.bak'
         if (-not (Test-Path -LiteralPath $backup)) {
           Copy-Item -LiteralPath $index -Destination $backup -Force
         }
@@ -122,8 +127,7 @@ try {
         [System.IO.File]::WriteAllText($index, $html, (New-Object System.Text.UTF8Encoding($false)))
       }
 
-      # Read the files back before claiming success. A false "installed" here is
-      # exactly the bug that made the button lie to the user.
+      # Read the files back before claiming success.
       $status = Read-Status
       if (-not $status.installed) {
         $status['ok'] = $false
@@ -139,8 +143,8 @@ try {
       if (-not $dir) { Write-Result @{ ok = $false; code = 'NO_DIR'; action = $action } }
       $index = Join-Path $dir.FullName 'index.html'
       $html = Get-Content -LiteralPath $index -Raw -Encoding UTF8
-      if ($html -match 'data-hdiz="1"') {
-        $html = [regex]::Replace($html, '\s*<script[^>]*data-hdiz="1"[^>]*></script>', '')
+      if ($html -match [regex]::Escape($marker)) {
+        $html = [regex]::Replace($html, '\s*<script[^>]*data-occ="1"[^>]*></script>', '')
         [System.IO.File]::WriteAllText($index, $html, (New-Object System.Text.UTF8Encoding($false)))
       }
       $scriptPath = Join-Path $dir.FullName ('modules\' + $scriptName)

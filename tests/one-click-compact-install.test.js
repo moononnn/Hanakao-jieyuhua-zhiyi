@@ -7,13 +7,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const appRoot = fileURLToPath(new URL("../", import.meta.url));
-const helper = path.join(appRoot, "assets", "install-input-zoom.ps1");
+const helper = path.join(appRoot, "assets", "install-one-click-compact.ps1");
 const isWindows = process.platform === "win32";
 
-function makeRenderer() {
-  const base = mkdtempSync(path.join(tmpdir(), "hdiz-test-"));
+function makeRenderer(dirName = "1.2.3-test") {
+  const base = mkdtempSync(path.join(tmpdir(), "occ-test-"));
   const root = path.join(base, "renderer");
-  const dir = path.join(root, "1.2.3-test");
+  const dir = path.join(root, dirName);
   mkdirSync(path.join(dir, "modules"), { recursive: true });
   writeFileSync(
     path.join(dir, "index.html"),
@@ -59,9 +59,9 @@ test("装一次，文件真的写进去了", { skip: !isWindows }, () => {
     assert.equal(result.installed, true);
     assert.equal(result.justInstalled, true);
     assert.equal(result.code, "OK");
-    assert.match(readFileSync(path.join(dir, "index.html"), "utf8"), /data-hdiz="1"/);
-    assert.ok(existsSync(path.join(dir, "modules", "draft-image-zoom.js")), "脚本文件没落盘");
-    assert.ok(existsSync(path.join(dir, "index.html.hdiz.bak")), "原 index.html 没备份");
+    assert.match(readFileSync(path.join(dir, "index.html"), "utf8"), /data-occ="1"/);
+    assert.ok(existsSync(path.join(dir, "modules", "one-click-compact.js")), "脚本文件没落盘");
+    assert.ok(existsSync(path.join(dir, "index.html.occ.bak")), "原 index.html 没备份");
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -73,7 +73,7 @@ test("再装一次不会插第二行", { skip: !isWindows }, () => {
     runHelper(["-Action", "install", "-Root", root]);
     runHelper(["-Action", "install", "-Root", root]);
     const html = readFileSync(path.join(dir, "index.html"), "utf8");
-    assert.equal(html.match(/data-hdiz="1"/g).length, 1);
+    assert.equal(html.match(/data-occ="1"/g).length, 1);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -82,10 +82,10 @@ test("再装一次不会插第二行", { skip: !isWindows }, () => {
 test("参数没绑上也要靠环境变量兜住，不能退化成只读状态", { skip: !isWindows }, () => {
   const { base, root, dir } = makeRenderer();
   try {
-    const result = runHelper(["-Root", root], { env: { ...process.env, HDIZ_ACTION: "install" } });
+    const result = runHelper(["-Root", root], { env: { ...process.env, OCC_ACTION: "install" } });
     assert.equal(result.action, "install");
     assert.equal(result.installed, true);
-    assert.match(readFileSync(path.join(dir, "index.html"), "utf8"), /data-hdiz="1"/);
+    assert.match(readFileSync(path.join(dir, "index.html"), "utf8"), /data-occ="1"/);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -109,9 +109,27 @@ test("卸载能把注入和脚本都撤掉", { skip: !isWindows }, () => {
     const result = runHelper(["-Action", "uninstall", "-Root", root]);
     assert.equal(result.ok, true);
     assert.equal(result.installed, false);
-    assert.doesNotMatch(readFileSync(path.join(dir, "index.html"), "utf8"), /data-hdiz="1"/);
-    assert.ok(!existsSync(path.join(dir, "modules", "draft-image-zoom.js")));
+    assert.doesNotMatch(readFileSync(path.join(dir, "index.html"), "utf8"), /data-occ="1"/);
+    assert.ok(!existsSync(path.join(dir, "modules", "one-click-compact.js")));
   } finally {
     rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// 目录名里带着平台和构建号，之前那边把 win32 的 win 当成了版本标签，
+// 界面上会显示成「1.6.13-win」。这里把两种真实形态钉住。
+test("版本号只认真正的标签，别把 win32 的 win 当版本", { skip: !isWindows }, () => {
+  const cases = [
+    { dir: "1.6.13-win32-x64-71d434668eb9c837-g5e9b3f2ce8ea9705", want: "1.6.13" },
+    { dir: "1.6.9-beta-win32-x64-2761ab965e351135-gad6b6162beb2dbfb", want: "1.6.9-beta" },
+  ];
+  for (const item of cases) {
+    const { base, root } = makeRenderer(item.dir);
+    try {
+      const result = runHelper(["-Action", "status", "-Root", root]);
+      assert.equal(result.version, item.want);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   }
 });

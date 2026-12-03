@@ -36,7 +36,7 @@ import { FAST_TASK_MODEL_KEY, invokeFastTextModel, resolveFastModel } from "./li
 import { POLISH_LEVEL_OPTIONS, polishText, suggestPolishFixes } from "./lib/polish.js";
 import { applySessionTitle, readTitleUndo, summarizeSessionTitle, undoSessionTitle } from "./lib/session-title.js";
 import { readRuntimeState, writeRuntimeState } from "./lib/runtime-state.js";
-import { inputZoomStatus, installInputZoom, uninstallInputZoom } from "./lib/input-zoom.js";
+import { compactClickStatus, installCompactClick, uninstallCompactClick } from "./lib/compact-click.js";
 import { encryptionAvailable, encryptionStatus, protectKey } from "./lib/crypto.js";
 import { describeGithubToken, loadGithubToken, saveGithubToken } from "./lib/github-token.js";
 import {
@@ -3037,23 +3037,23 @@ activeFusionServiceDispose = disposeFusionService;
     registerHandbookRoutes(app, sdk);
     registerQuickNotesRoutes(app, sdk);
 
-    app.get("/input-zoom", async (c) => {
+    app.get("/compact-click", async (c) => {
       try {
-        return c.json(await inputZoomStatus());
+        return c.json(await compactClickStatus());
       } catch (error) {
         return c.json({ ok: false, code: "FAILED", error: String(error?.message || error).slice(0, 160) }, 503);
       }
     });
-    app.post("/input-zoom/install", async (c) => {
+    app.post("/compact-click/install", async (c) => {
       try {
-        return c.json(await installInputZoom());
+        return c.json(await installCompactClick());
       } catch (error) {
         return c.json({ ok: false, code: "FAILED", error: String(error?.message || error).slice(0, 160) }, 500);
       }
     });
-    app.post("/input-zoom/uninstall", async (c) => {
+    app.post("/compact-click/uninstall", async (c) => {
       try {
-        return c.json(await uninstallInputZoom());
+        return c.json(await uninstallCompactClick());
       } catch (error) {
         return c.json({ ok: false, code: "FAILED", error: String(error?.message || error).slice(0, 160) }, 500);
       }

@@ -204,6 +204,106 @@ async function refreshSleepState() {
   }
 }
 
+/* ── 概览上的「压缩键点一下就压」：装一层界面脚本进当前这版 Hana ── */
+// 那颗上下文圆环点一下只弹一个只有「压缩」一项的菜单，还得再点一次。
+// 这里只管装/撇，实际的点击行为在 Hana 界面里那层脚本里（装完要重启 Hana 才生效）。
+const compactRow = document.querySelector('#ov-compact');
+const compactBtn = document.querySelector('#ov-compact-action');
+const compactDesc = compactRow?.querySelector('.zy-ov-desc');
+const compactDescHTML = compactDesc ? compactDesc.innerHTML : '';
+let compactInstalled = null;
+
+const COMPACT_CODE_TEXT = {
+  NO_DIR: '还没找到 Hana 的界面目录，先启动一次 Hana 再来。',
+  NO_SOURCE: '知意自带的脚本没找到，重装一次知意。',
+  INSTALL_FAILED: '写进去了但没验过，这次没算装上，再点一次。',
+  UNINSTALL_FAILED: '没卸干净，再点一次。',
+  BAD_ACTION: '安装助手没认出这次请求，再点一次。',
+  FAILED: '这次没读完，点重试再来一次。',
+};
+
+function compactErrorText(status) {
+  return status?.message || status?.error || COMPACT_CODE_TEXT[status?.code] || '读不到 Hana 的界面目录，稍后再看。';
+}
+
+function paintCompact(status) {
+  if (!compactRow || !compactBtn) return;
+  const setDesc = (html) => { if (compactDesc) compactDesc.innerHTML = html; };
+  if (!status || status.ok !== true) {
+    compactInstalled = null;
+    compactRow.classList.add('is-off');
+    compactBtn.textContent = '重试';
+    compactBtn.title = compactErrorText(status);
+    setDesc(`<span class="zy-ov-alert">${compactErrorText(status)}</span>`);
+    return;
+  }
+  if (status.found === false) {
+    compactInstalled = false;
+    compactRow.classList.add('is-off');
+    compactBtn.textContent = '重试';
+    setDesc(compactDescHTML);
+    return;
+  }
+  compactInstalled = status.installed === true;
+  compactRow.classList.toggle('is-off', !compactInstalled);
+  compactBtn.textContent = compactInstalled ? '撇掉' : '装上';
+  compactBtn.title = compactInstalled ? '点一下把菜单那一层还回去' : '把这个补丁装进当前这版 Hana';
+  setDesc(compactDescHTML);
+}
+
+async function refreshCompactState() {
+  try {
+    const response = await hana.api.fetch('/compact-click');
+    const payload = await response.json().catch(() => ({}));
+    paintCompact(payload);
+  } catch {
+    paintCompact(null);
+  }
+}
+
+async function toggleCompact() {
+  if (!compactBtn) return;
+  compactBtn.disabled = true;
+  const previous = compactBtn.textContent;
+  compactBtn.textContent = compactInstalled === true ? '正在撇…' : '正在装…';
+  try {
+    const path = compactInstalled === true ? '/compact-click/uninstall' : '/compact-click/install';
+    const response = await hana.api.fetch(path, { method: 'POST' });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true) throw new Error(compactErrorText(payload));
+    // 只认「文件确实在位」这一条，装不上就照实说装不上。
+    const wantInstalled = compactInstalled !== true;
+    if (payload.installed !== wantInstalled) {
+      paintCompact(payload);
+      throw new Error(compactErrorText(payload));
+    }
+    paintCompact(payload);
+    if (compactDesc) {
+      compactDesc.textContent = wantInstalled
+        ? `装好了。完全退出 Hana 再启动（托盘也要退干净）才生效，之后点那颗圆环就直接开始压。当前 Hana ${payload.version || ''}。`
+        : '撇掉了。同样要完全退出 Hana 再启动一次，那颗圆环就回到先弹菜单的样子。';
+    }
+  } catch (error) {
+    compactBtn.textContent = previous;
+    compactBtn.title = String(error?.message || '没成，再点一次。');
+    if (compactDesc) compactDesc.innerHTML = `<span class="zy-ov-alert">${String(error?.message || '没成，再点一次。')}</span>`;
+  } finally {
+    compactBtn.disabled = false;
+  }
+}
+
+compactBtn?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  void toggleCompact();
+});
+compactRow?.addEventListener('click', () => compactBtn?.click());
+compactRow?.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    compactBtn?.click();
+  }
+});
+
 // 停在概览上时，状态变了要跟着变（球可能被别处开关）。
 setInterval(() => {
   if (document.querySelector('#view-overview')?.classList.contains('on')) syncOverview();
@@ -357,3 +457,4 @@ showView(remembered || 'overview');
 void paintAutoToggle();
 void announceAutoOpen();
 void refreshSleepState();
+void refreshCompactState();
