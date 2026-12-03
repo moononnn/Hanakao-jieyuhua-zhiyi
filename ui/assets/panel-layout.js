@@ -206,7 +206,7 @@ async function refreshSleepState() {
 
 /* ── 概览上的「压缩键点一下就压」：装一层界面脚本进当前这版 Hana ── */
 // 那颗上下文圆环点一下只弹一个只有「压缩」一项的菜单，还得再点一次。
-// 这里只管装/撇，实际的点击行为在 Hana 界面里那层脚本里（装完要重启 Hana 才生效）。
+// 这里只管装/撤，实际的点击行为在 Hana 界面里那层脚本里（装完要重启 Hana 才生效）。
 const compactRow = document.querySelector('#ov-compact');
 const compactBtn = document.querySelector('#ov-compact-action');
 const compactDesc = compactRow?.querySelector('.zy-ov-desc');
@@ -246,7 +246,7 @@ function paintCompact(status) {
   }
   compactInstalled = status.installed === true;
   compactRow.classList.toggle('is-off', !compactInstalled);
-  compactBtn.textContent = compactInstalled ? '撇掉' : '装上';
+  compactBtn.textContent = compactInstalled ? '撤掉' : '装上';
   compactBtn.title = compactInstalled ? '点一下把菜单那一层还回去' : '把这个补丁装进当前这版 Hana';
   setDesc(compactDescHTML);
 }
@@ -265,7 +265,7 @@ async function toggleCompact() {
   if (!compactBtn) return;
   compactBtn.disabled = true;
   const previous = compactBtn.textContent;
-  compactBtn.textContent = compactInstalled === true ? '正在撇…' : '正在装…';
+  compactBtn.textContent = compactInstalled === true ? '正在撤…' : '正在装…';
   try {
     const path = compactInstalled === true ? '/compact-click/uninstall' : '/compact-click/install';
     const response = await hana.api.fetch(path, { method: 'POST' });
@@ -281,7 +281,7 @@ async function toggleCompact() {
     if (compactDesc) {
       compactDesc.textContent = wantInstalled
         ? `装好了。完全退出 Hana 再启动（托盘也要退干净）才生效，之后点那颗圆环就直接开始压。当前 Hana ${payload.version || ''}。`
-        : '撇掉了。同样要完全退出 Hana 再启动一次，那颗圆环就回到先弹菜单的样子。';
+        : '撤掉了。这个也得完全退出 Hana 再启动一次才算真撤——在那之前，页面上跑着的还是旧那一份，点圆环依旧会直接压。';
     }
   } catch (error) {
     compactBtn.textContent = previous;
