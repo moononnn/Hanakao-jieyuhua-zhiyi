@@ -207,12 +207,15 @@ test("排队定时：相对时长打头，「定个时刻」自己画，不用�
   const html = await read("ui/suggest-panel.html");
   const script = await read("ui/assets/suggest-panel.js");
   // 作者定的口径（2026-12-05）：多数时候是「过几分钟再说」，所以相对档在前。
-  assert.match(html, /data-when="now"[^>]*>马上/);
+  assert.match(html, /data-when="now"[^>]*>排上就发/);
   assert.match(html, /data-when="5"/);
   assert.match(html, /data-when="30"/);
   assert.match(html, /data-when="60"/);
   assert.match(html, /data-when="180"/);
-  assert.match(html, /data-when="custom"[^>]*>定个时刻/);
+  // 固定档不够就自己填分钟数（她自己要的），但不要“到几点”那种绝对时间。
+  assert.match(html, /data-when="minutes"[^>]*>多少分钟后/);
+  assert.match(html, /id="queue-minutes-input"[^>]*type="number"/);
+  assert.match(html, /data-when="clock"[^>]*>定个时刻/);
   // 精确到点用自己画的步进器，原生 <input type="time"> 的钟面样式改不动。
   assert.doesNotMatch(html, /type="time"/);
   assert.match(html, /id="queue-clock"/);

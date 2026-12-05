@@ -827,12 +827,21 @@
 
         <div class="queue-when">
           <div class="queue-when-quick" role="group" aria-label="什么时候发">
-            <button class="queue-when-btn on" type="button" data-when="now" aria-pressed="true">马上</button>
+            <button class="queue-when-btn on" type="button" data-when="now" aria-pressed="true">排上就发</button>
             <button class="queue-when-btn" type="button" data-when="5" aria-pressed="false">5 分钟</button>
             <button class="queue-when-btn" type="button" data-when="30" aria-pressed="false">30 分钟</button>
             <button class="queue-when-btn" type="button" data-when="60" aria-pressed="false">1 小时</button>
             <button class="queue-when-btn" type="button" data-when="180" aria-pressed="false">3 小时</button>
-            <button class="queue-when-btn" type="button" data-when="custom" aria-pressed="false">定个时刻</button>
+            <button class="queue-when-btn" type="button" data-when="minutes" aria-pressed="false">多少分钟后</button>
+            <button class="queue-when-btn" type="button" data-when="clock" aria-pressed="false">定个时刻</button>
+          </div>
+          <div id="queue-minutes" class="queue-minutes" hidden>
+            <label class="queue-minutes-row">
+              <span>过</span>
+              <input id="queue-minutes-input" class="queue-minutes-input" type="number" min="1" max="1440" step="1" inputmode="numeric" aria-label="多少分钟后发">
+              <span>分钟后发</span>
+            </label>
+            <span id="queue-minutes-note" class="queue-when-note" role="status" aria-live="polite"></span>
           </div>
           <div id="queue-clock" class="queue-clock" hidden>
             <div class="queue-clock-days" role="group" aria-label="哪天">

@@ -1053,6 +1053,43 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
 }
 .queue-when-btn:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 
+/* 自己填几分钟后：一个窄数字框 + 「分钟」，不弹任何选择器 */
+.queue-minutes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--primary-soft);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.queue-minutes[hidden] { display: none; }
+
+.queue-minutes-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.queue-minutes-input {
+  width: 58px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 3px 6px;
+  text-align: center;
+}
+
+.queue-minutes-input:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+
 /* 定个时刻：日子两档 + 时/分步进，不用原生时间面板，样式才跟得上手帐风 */
 .queue-clock {
   display: flex;

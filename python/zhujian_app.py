@@ -48,7 +48,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QPushButton, QLabel, QFrame, QLineEdit, QPlainTextEdit, QScrollArea, QCheckBox,
-    QTimeEdit, QAbstractSpinBox,
+    QTimeEdit, QAbstractSpinBox, QSpinBox,
     QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy, QLayout,
 )
 
@@ -10051,8 +10051,8 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         when_grid.setSpacing(6)
         when_grid.setContentsMargins(0, 0, 0, 0)
         quick_rows = [
-            [("now", "马上"), ("5", "5 分钟"), ("30", "30 分钟")],
-            [("60", "1 小时"), ("180", "3 小时"), ("custom", "定个时刻")],
+            [("now", "排上就发"), ("5", "5 分钟"), ("30", "30 分钟")],
+            [("60", "1 小时"), ("180", "3 小时"), ("minutes", "多少分钟后")],
         ]
         for row_index, row in enumerate(quick_rows):
             for col_index, (value, label) in enumerate(row):
@@ -10062,7 +10062,38 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
                 btn.clicked.connect(lambda _checked=False, v=value: self._set_when(v))
                 when_grid.addWidget(btn, row_index, col_index)
                 self.when_buttons[value] = btn
+        # 「定个时刻」独占一行：它是精确入口，不和相对档挤在一起。
+        btn_clock = QPushButton("定个时刻")
+        btn_clock.setObjectName("qpWhenBtn")
+        btn_clock.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_clock.clicked.connect(lambda _checked=False: self._set_when("clock"))
+        when_grid.addWidget(btn_clock, 2, 0, 1, 3)
+        self.when_buttons["clock"] = btn_clock
         root.addLayout(when_grid)
+
+        # 「多少分钟后」：自己填分钟数，不弹任何选择器。
+        self.minutes_row = QWidget()
+        minutes_layout = QHBoxLayout(self.minutes_row)
+        minutes_layout.setContentsMargins(0, 0, 0, 0)
+        minutes_layout.setSpacing(6)
+        self.lbl_minutes_pre = QLabel("过")
+        self.lbl_minutes_pre.setObjectName("qpRoundsLabel")
+        minutes_layout.addWidget(self.lbl_minutes_pre)
+        self.spin_minutes = QSpinBox()
+        self.spin_minutes.setObjectName("qpMinutes")
+        self.spin_minutes.setRange(1, 1440)
+        self.spin_minutes.setValue(10)
+        self.spin_minutes.setSuffix(" 分钟")
+        self.spin_minutes.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.spin_minutes.setFixedWidth(86)
+        self.spin_minutes.valueChanged.connect(lambda _v: self._render_when())
+        minutes_layout.addWidget(self.spin_minutes)
+        self.lbl_minutes_post = QLabel("后发")
+        self.lbl_minutes_post.setObjectName("qpRoundsLabel")
+        minutes_layout.addWidget(self.lbl_minutes_post)
+        minutes_layout.addStretch(1)
+        self.minutes_row.setVisible(False)
+        root.addWidget(self.minutes_row)
 
         # 「定个时刻」展开的一排：今天/明天 + 时:分。框默认收着，选中才露。
         self.clock_row = QWidget()
@@ -10241,9 +10272,9 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
 
     # ── 什么时候发 ──
     def _set_when(self, value):
-        known = ("now", "5", "30", "60", "180", "custom")
+        known = ("now", "5", "30", "60", "180", "minutes", "clock")
         self._when = value if value in known else "now"
-        if self._when == "custom" and not self.time_edit.time().isValid():
+        if self._when == "clock" and not self.time_edit.time().isValid():
             self.time_edit.setTime(self._next_whole_hour())
         self._render_when()
 
@@ -10270,11 +10301,17 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         return int(at.timestamp() * 1000)
 
     def _when_stamp(self):
-        """选中的档位换算成时间戳；0 = 马上。"""
+        """选中的档位换算成时间戳；0 = 不设时间（排上就发）。"""
         if self._when == "now":
             return 0
-        if self._when == "custom":
+        if self._when == "clock":
             return self._clock_stamp()
+        if self._when == "minutes":
+            try:
+                minutes = int(self.spin_minutes.value())
+            except (TypeError, ValueError):
+                minutes = 10
+            return int((time.time() + max(1, minutes) * 60) * 1000)
         try:
             minutes = int(self._when)
         except (TypeError, ValueError):
@@ -10293,22 +10330,31 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
     def _render_when(self):
         if not hasattr(self, "when_buttons"):
             return
-        custom = self._when == "custom"
+        clock = self._when == "clock"
+        minutes = self._when == "minutes"
         for value, btn in self.when_buttons.items():
             on = value == self._when
             btn.setProperty("on", "true" if on else "false")
             btn.style().unpolish(btn)
             btn.style().polish(btn)
-        self.clock_row.setVisible(custom)
-        self.lbl_when_hint.setVisible(custom)
-        if not custom:
+        self.clock_row.setVisible(clock)
+        if hasattr(self, "minutes_row"):
+            self.minutes_row.setVisible(minutes)
+        self.lbl_when_hint.setVisible(clock or minutes)
+        if minutes:
+            at = self._when_stamp()
+            shown = at if at > int(time.time() * 1000) else self._clock_stamp("tomorrow")
+            self.lbl_when_hint.setText(f"{self._describe_stamp(shown)} 发（从现在算 {self.spin_minutes.value()} 分钟）")
+            self._resize_after_target_change()
+            return
+        if not clock:
             self.lbl_when_hint.setText("")
             self._resize_after_target_change()
             return
         at = self._clock_stamp()
         passed = at <= int(time.time() * 1000) + 5_000
         if passed:
-            self.lbl_when_hint.setText(f"{self._describe_stamp(self._clock_stamp('tomorrow'))} 发（今天这个点已经过了）")
+            self.lbl_when_hint.setText(f"今天这个点已经过了，发的时候按明天 {self.time_edit.time().toString('HH:mm')} 算")
         else:
             self.lbl_when_hint.setText(f"{self._describe_stamp(at)} 发")
         for btn, on in ((self.btn_day_today, self._clock_day == "today"), (self.btn_day_tomorrow, self._clock_day == "tomorrow")):
@@ -10340,7 +10386,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         if self._when != "now":
             at_ms = self._when_stamp()
             # 定了个已经过去的点：按明天算，回执里会说清楚，不默默顺延。
-            if self._when == "custom" and at_ms <= int(time.time() * 1000) + 5_000:
+            if self._when == "clock" and at_ms <= int(time.time() * 1000) + 5_000:
                 at_ms = self._clock_stamp("tomorrow")
             if not at_ms:
                 self._set_status("先选个时间", ok=False)
@@ -10461,9 +10507,11 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.lbl_rounds.setText("1")
         self.btn_round_minus.setEnabled(False)
         self.btn_round_plus.setEnabled(True)
-        # 每次打开都从「马上」开始，不让上一次的定时跟着下一次排进去。
+        # 每次打开都从「排上就发」开始，不让上一次的定时跟着下一次排进去。
         self._when = "now"
         self._clock_day = "today"
+        if hasattr(self, "spin_minutes"):
+            self.spin_minutes.setValue(10)
         self._render_when()
         # 盖着面板时 App 推过来的话单状态看不到：打开这一下把球手里的最后一份铺上去，
         # 不然刚定的那份要等它下一次推才显示。
@@ -10688,6 +10736,12 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
                 padding: 2px 6px; font-size: 11px; min-height: 20px;
             }}
             QTimeEdit#qpTime:focus {{ border-color: {c['accent']}; }}
+            QSpinBox#qpMinutes {{
+                color: {c['ink']}; background: {c['surface']};
+                border: 1px solid {c['border']}; border-radius: 8px;
+                padding: 2px 6px; font-size: 11px; min-height: 20px;
+            }}
+            QSpinBox#qpMinutes:focus {{ border-color: {c['accent']}; }}
             QLabel#qpWhenHint {{ color: {c['accent_deep']}; font-size: 10px; }}
             QPushButton#qpStopBtn {{
                 color: {c['pink']}; background: transparent;

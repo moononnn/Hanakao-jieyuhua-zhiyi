@@ -60,6 +60,9 @@ const queueHourUp = document.getElementById('queue-hour-up');
 const queueMinuteDown = document.getElementById('queue-minute-down');
 const queueMinuteUp = document.getElementById('queue-minute-up');
 const queueWhenNote = document.getElementById('queue-when-note');
+const queueMinutesWrap = document.getElementById('queue-minutes');
+const queueMinutesInput = document.getElementById('queue-minutes-input');
+const queueMinutesNote = document.getElementById('queue-minutes-note');
 const polishPage = document.getElementById('polish-page');
 const polishInput = document.getElementById('polish-input');
 const polishResult = document.getElementById('polish-result');
@@ -167,9 +170,11 @@ let queuePollSeq = 0;
 // 按钮要变成「重新排队」，否则改了字再按同一个按钮，人以为生效了其实没有。
 let queueLastSent = '';
 let queueActive = false;
-// 定时：'now' | '5' | '30' | '60' | '180' | 'custom'。相对档最常用，精确到点走 custom。
+// 定时：'now' | '5' | '30' | '60' | '180' | 'minutes' | 'clock'。
+// 相对时长最常用（多少分钟后），自定义分钟数走 minutes，精确到点走 clock。
 let queueWhen = 'now';
 let queueScheduledAt = 0;
+let queueMinutes = 10;
 // 「定个时刻」里选中的是哪天几点（分钟按 5 分一格）。
 let queueClockDay = 'today';
 let queueClockHour = 8;
@@ -232,6 +237,8 @@ function syncPanelContext(context) {
     queueActive = false;
     queueWhen = 'now';
     queueClockSeeded = false;
+    queueMinutes = 10;
+    if (queueMinutesInput) queueMinutesInput.value = '';
     renderQueueWhen();
     renderQueueSendLabel();
     setQueueStatus('');
@@ -874,10 +881,18 @@ function stepQueueRounds(delta) {
   renderQueueRounds();
 }
 
-/** 相对档：马上 / 多少分钟后。返回要用的时间戳（0 表示马上）。 */
+/** 分钟数收敛到 1~1440（一天），空值给默认。 */
+function clampQueueMinutes(value = queueMinutesInput?.value ?? queueMinutes) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return 10;
+  return Math.max(1, Math.min(1440, n));
+}
+
+/** 相对档：排上就发 / 多少分钟后 / 定个时刻。返回要用的时间戳（0 表示不设时间）。 */
 function queueWhenStamp() {
   if (queueWhen === 'now') return 0;
-  if (queueWhen === 'custom') return queueClockStamp();
+  if (queueWhen === 'clock') return queueClockStamp();
+  if (queueWhen === 'minutes') return Date.now() + clampQueueMinutes() * 60_000;
   const minutes = Number(queueWhen);
   if (!Number.isFinite(minutes) || minutes <= 0) return 0;
   return Date.now() + minutes * 60_000;
@@ -923,11 +938,14 @@ function stepQueueClock(hourDelta, minuteDelta) {
 
 /** 切换什么时候发；切到「定个时刻」时第一次给个默认钟点。 */
 function setQueueWhen(value) {
-  const known = ['now', '5', '30', '60', '180', 'custom'];
+  const known = ['now', '5', '30', '60', '180', 'minutes', 'clock'];
   queueWhen = known.includes(String(value)) ? String(value) : 'now';
-  if (queueWhen === 'custom' && !queueClockSeeded) {
+  if (queueWhen === 'clock' && !queueClockSeeded) {
     resetQueueClock();
     queueClockSeeded = true;
+  }
+  if (queueWhen === 'minutes' && queueMinutesInput && !queueMinutesInput.value) {
+    queueMinutesInput.value = String(queueMinutes);
   }
   renderQueueWhen();
   void setQueueHeight();
@@ -938,18 +956,28 @@ async function setQueueHeight() {
   await setPanelHeight(measureToolsPageHeight());
 }
 
-/** 把选中的档位铺到界面上：胶囊高亮 + 「定个时刻」展开时的那一排。 */
+/** 把选中的档位铺到界面上：胶囊高亮 + 展开那一排。 */
 function renderQueueWhen() {
-  const custom = queueWhen === 'custom';
+  const clock = queueWhen === 'clock';
+  const minutes = queueWhen === 'minutes';
   for (const btn of queueWhenButtons) {
     const on = btn.dataset.when === queueWhen;
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
   }
-  if (queueClock) queueClock.hidden = !custom;
-  if (!custom) {
-    queueScheduledAt = queueWhenStamp();
+  if (queueClock) queueClock.hidden = !clock;
+  if (queueMinutesWrap) queueMinutesWrap.hidden = !minutes;
+  if (!clock && !minutes) {
+    queueScheduledAt = 0;
     if (queueWhenNote) queueWhenNote.textContent = '';
+    if (queueMinutesNote) queueMinutesNote.textContent = '';
+    return;
+  }
+  if (minutes) {
+    queueScheduledAt = queueWhenStamp();
+    if (queueMinutesNote) {
+      queueMinutesNote.textContent = `${describeQueueStamp(queueScheduledAt)} 发（从现在算 ${clampQueueMinutes()} 分钟）`;
+    }
     return;
   }
   queueScheduledAt = queueClockStamp();
@@ -1051,7 +1079,7 @@ async function sendQueuePlan() {
   try {
     let at = queueWhen === 'now' ? 0 : queueWhenStamp();
     // 定了个已经过去的点：不拦，按明天这个点算；回执里会写「明天 X 发」，不是默默改。
-    if (queueWhen === 'custom' && at <= Date.now() + 5_000) at = queueClockStamp('tomorrow');
+    if (queueWhen === 'clock' && at <= Date.now() + 5_000) at = queueClockStamp('tomorrow');
     if (queueWhen !== 'now' && !at) {
       setQueueStatus('先选个时间。', 'warn');
       return;
@@ -1390,6 +1418,13 @@ queueHourUp?.addEventListener('click', () => stepQueueClock(1, 0));
 queueHourDown?.addEventListener('click', () => stepQueueClock(-1, 0));
 queueMinuteUp?.addEventListener('click', () => stepQueueClock(0, 5));
 queueMinuteDown?.addEventListener('click', () => stepQueueClock(0, -5));
+queueMinutesInput?.addEventListener('input', () => renderQueueWhen());
+queueMinutesInput?.addEventListener('change', () => {
+  if (!queueMinutesInput) return;
+  queueMinutes = clampQueueMinutes(queueMinutesInput.value);
+  queueMinutesInput.value = String(queueMinutes);
+  renderQueueWhen();
+});
 queueInput?.addEventListener('input', () => renderQueueSendLabel());
 refreshVoiceButton.addEventListener('click', () => void loadVoiceReplies({ force: true }));
 readerBackButton.addEventListener('click', () => {
