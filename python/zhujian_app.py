@@ -9898,7 +9898,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
 
     形是旧版「写一句」弹窗：标题、发送到、输入框、取消 / 就这么发。
     多了两样：输入框能写多行（一行一句，写几句就一轮一句往下推），
-    以及「每句排 N 轮」（同一句连着排 N 轮）。
+    以及「每句说 N 遍」（同一句连着发 N 遍）。
     排进去之后由 App 那边记账：ta 每说完一轮，就送下一句。
     """
 
@@ -10005,10 +10005,10 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.input.focusOutEvent = self._on_input_focus_out
         root.addWidget(self.input)
 
-        # 每句排几轮：1 = 说完一次；调大就是同一句连着排 N 轮。
+        # 每句说几遍：1 = 说一次；调大就是同一句连着发好几遍。
         rounds_row = QHBoxLayout()
         rounds_row.setSpacing(6)
-        self.lbl_rounds_title = QLabel("每句排")
+        self.lbl_rounds_title = QLabel("每句说")
         self.lbl_rounds_title.setObjectName("qpRoundsLabel")
         rounds_row.addWidget(self.lbl_rounds_title)
         self.btn_round_minus = QPushButton("−")
@@ -10018,7 +10018,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.btn_round_minus.setAutoRepeatDelay(500)
         self.btn_round_minus.setAutoRepeatInterval(90)
         self.btn_round_minus.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_round_minus.setToolTip("少排一轮（按住可以连续减）")
+        self.btn_round_minus.setToolTip("少说一遍（按住可以连续减）")
         self.btn_round_minus.clicked.connect(lambda: self._step_rounds(-1))
         rounds_row.addWidget(self.btn_round_minus)
         self.lbl_rounds = QLabel("1")
@@ -10026,7 +10026,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.lbl_rounds.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_rounds.setFixedWidth(42)
         rounds_row.addWidget(self.lbl_rounds)
-        self.lbl_round_unit = QLabel("轮")
+        self.lbl_round_unit = QLabel("遍")
         self.lbl_round_unit.setObjectName("qpRoundUnit")
         rounds_row.addWidget(self.lbl_round_unit)
         self.btn_round_plus = QPushButton("+")
@@ -10036,7 +10036,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.btn_round_plus.setAutoRepeatDelay(500)
         self.btn_round_plus.setAutoRepeatInterval(90)
         self.btn_round_plus.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_round_plus.setToolTip("多排一轮（按住可以连续加）")
+        self.btn_round_plus.setToolTip("多说一遍（按住可以连续加）")
         self.btn_round_plus.clicked.connect(lambda: self._step_rounds(1))
         rounds_row.addWidget(self.btn_round_plus)
         rounds_row.addStretch(1)
@@ -10051,8 +10051,8 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         when_grid.setSpacing(6)
         when_grid.setContentsMargins(0, 0, 0, 0)
         quick_rows = [
-            [("now", "排上就发"), ("5", "5 分钟"), ("30", "30 分钟")],
-            [("60", "1 小时"), ("180", "3 小时"), ("minutes", "多少分钟后")],
+            [("now", "ta 说完就发"), ("5", "过 5 分钟"), ("30", "过 30 分钟")],
+            [("60", "过 1 小时"), ("minutes", "过多久"), ("clock", "到几点")],
         ]
         for row_index, row in enumerate(quick_rows):
             for col_index, (value, label) in enumerate(row):
@@ -10062,13 +10062,6 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
                 btn.clicked.connect(lambda _checked=False, v=value: self._set_when(v))
                 when_grid.addWidget(btn, row_index, col_index)
                 self.when_buttons[value] = btn
-        # 「定个时刻」独占一行：它是精确入口，不和相对档挤在一起。
-        btn_clock = QPushButton("定个时刻")
-        btn_clock.setObjectName("qpWhenBtn")
-        btn_clock.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_clock.clicked.connect(lambda _checked=False: self._set_when("clock"))
-        when_grid.addWidget(btn_clock, 2, 0, 1, 3)
-        self.when_buttons["clock"] = btn_clock
         root.addLayout(when_grid)
 
         # 「多少分钟后」：自己填分钟数，不弹任何选择器。
@@ -10128,7 +10121,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.lbl_when_hint.setVisible(False)
         root.addWidget(self.lbl_when_hint)
 
-        self.lbl_hint = QLabel("你开口就停，最多 50 轮；定了时间就到点再发第一句。")
+        self.lbl_hint = QLabel("你自己说话它就停，最多 50 次。")
         self.lbl_hint.setObjectName("qpHint")
         self.lbl_hint.setWordWrap(True)
         root.addWidget(self.lbl_hint)
@@ -10156,7 +10149,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_cancel.clicked.connect(self.close)
         btns.addWidget(self.btn_cancel, 1)
-        self.btn_send = QPushButton("就这么发")
+        self.btn_send = QPushButton("发出去")
         self.btn_send.setObjectName("qpSend")
         self.btn_send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_send.setToolTip("排进当前对话，ta 说完就发")
@@ -10370,17 +10363,17 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             return
         text = self.input.toPlainText().strip() if hasattr(self, "input") else ""
         relabel = self._queue_active and bool(self._last_sent_text) and text != self._last_sent_text
-        self.btn_send.setText("重新排队" if relabel else "就这么发")
+        self.btn_send.setText("重新发出" if relabel else "发出去")
 
     def _send(self):
         if self._sending:
             return
         text = self.input.toPlainText().strip()
         if not text:
-            self._set_status("先写一句再排", ok=False)
+            self._set_status("先写一句", ok=False)
             return
         if len(text) > 2000:
-            self._set_status("太长了，精简一点再排", ok=False)
+            self._set_status("太长了，精简一点", ok=False)
             return
         at_ms = 0
         if self._when != "now":
@@ -10394,8 +10387,8 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self._sending = True
         self._pending_text = text
         self.btn_send.setEnabled(False)
-        self.btn_send.setText("排进去了…")
-        self._set_status("正在排…", ok=True)
+        self.btn_send.setText("正在发…")
+        self._set_status("正在发…", ok=True)
         session_id = getattr(self.ball, "target_session_id", "") or ""
         rounds = max(1, min(50, int(self._rounds)))
         self._request_seq += 1
@@ -10435,7 +10428,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             self._last_sent_text = self._pending_text or self.input.toPlainText().strip()
             self._queue_active = True
             self._render_send_label()
-            self._set_status(payload.get("message") or "已排进队列，等 ta 说完就发", ok=True)
+            self._set_status(payload.get("message") or "挂上了，ta 说完就发", ok=True)
             # 多轮、或者定了时间：留着窗能随时看到排到第几轮 / 几点发，也能随手停。
             if int(payload.get("scheduledAt") or 0) or int(payload.get("total") or 1) > 1:
                 self.btn_stop.setVisible(True)
@@ -10456,7 +10449,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
                               cancelled=lambda: self._closed)
             if not self._closed:
                 try:
-                    self.queue_ready.emit({"ok": True, "message": "停了，不再往下送", "seq": self._request_seq})
+                    self.queue_ready.emit({"ok": True, "message": "撤回了，还没发出去", "seq": self._request_seq})
                 except RuntimeError:
                     pass
 

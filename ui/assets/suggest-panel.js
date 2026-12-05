@@ -49,6 +49,15 @@ const queueStatus = document.getElementById('queue-status');
 const queueStopButton = document.getElementById('queue-stop');
 const queueCancelButton = document.getElementById('queue-cancel');
 const queueSendButton = document.getElementById('queue-send');
+const queueRepeatToggle = document.getElementById('queue-repeat-toggle');
+const queueRepeat = document.getElementById('queue-repeat');
+const queuePending = document.getElementById('queue-pending');
+const queuePendingWhen = document.getElementById('queue-pending-when');
+const queuePendingLeft = document.getElementById('queue-pending-left');
+const queuePendingText = document.getElementById('queue-pending-text');
+const queuePendingEdit = document.getElementById('queue-pending-edit');
+const queuePendingRevoke = document.getElementById('queue-pending-revoke');
+const queueCancelButtonEl = document.getElementById('queue-cancel');
 const queueWhenButtons = [...document.querySelectorAll('.queue-when-btn')];
 const queueClock = document.getElementById('queue-clock');
 const queueDayToday = document.getElementById('queue-day-today');
@@ -170,6 +179,12 @@ let queuePollSeq = 0;
 // 按钮要变成「重新排队」，否则改了字再按同一个按钮，人以为生效了其实没有。
 let queueLastSent = '';
 let queueActive = false;
+// 排上之后不再是写稿那一套：设置区让位，只留一张待发卡。
+let queueMode = 'compose';
+// 「多说几遍」平时收着，点了才露出来（作者说这是小众需求）。
+let queueRepeatOpen = false;
+// 链上话单的定时与已发数：卡片上的倒计时与进度靠它算。
+let queuePendingAt = 0;
 // 定时：'now' | '5' | '30' | '60' | '180' | 'minutes' | 'clock'。
 // 相对时长最常用（多少分钟后），自定义分钟数走 minutes，精确到点走 clock。
 let queueWhen = 'now';
@@ -239,6 +254,9 @@ function syncPanelContext(context) {
     queueClockSeeded = false;
     queueMinutes = 10;
     if (queueMinutesInput) queueMinutesInput.value = '';
+    queueRepeatOpen = false;
+    renderQueueRepeat();
+    setQueueMode('compose');
     renderQueueWhen();
     renderQueueSendLabel();
     setQueueStatus('');
@@ -1010,28 +1028,84 @@ function queueDraftChanged() {
 
 function renderQueueSendLabel() {
   if (!queueSendButton) return;
-  queueSendButton.textContent = queueActive && queueDraftChanged() ? '重新排队' : '就这么发';
+  queueSendButton.textContent = queueActive && queueDraftChanged() ? '重新发出' : '发出去';
 }
 
-/** 把服务端的状态铺到界面上。排队真的在跑才亮「停」。 */
+/** 「多说几遍」那行：平时收着，点开才露；收起时回到 1 遍，不留隐形状态。 */
+function renderQueueRepeat() {
+  if (queueRepeatToggle) {
+    queueRepeatToggle.setAttribute('aria-expanded', String(queueRepeatOpen));
+    queueRepeatToggle.textContent = queueRepeatOpen ? '收起' : '想让它多说几遍';
+  }
+  if (queueRepeat) queueRepeat.hidden = !queueRepeatOpen;
+  if (!queueRepeatOpen && queueRounds !== 1) {
+    queueRounds = 1;
+    renderQueueRounds();
+  }
+}
+
+/** 写稿态 / 待发态：排上之后把整块设置收起来，只留卡片。 */
+function setQueueMode(mode) {
+  const pending = mode === 'pending';
+  queueMode = pending ? 'pending' : 'compose';
+  if (queuePending) queuePending.hidden = !pending;
+  const composeParts = [
+    queueInput,
+    queueRepeatToggle,
+    queueRepeat,
+    document.querySelector('.queue-when'),
+    document.querySelector('.queue-hint'),
+    document.querySelector('.queue-actions'),
+  ];
+  for (const el of composeParts) {
+    if (el) el.hidden = pending;
+  }
+  if (pending) setQueueStatus('');
+}
+
+/** 卡片上那两行：什么时候发、还剩多久；下面一行是稿子的头一句，点一下就能改。 */
+function renderQueuePending() {
+  if (queueMode !== 'pending') return;
+  const at = Number(queuePendingAt) || 0;
+  if (queuePendingWhen) queuePendingWhen.textContent = at ? `${describeQueueStamp(at)} 发` : 'ta 说完就发';
+  if (queuePendingLeft) {
+    if (!at) {
+      queuePendingLeft.textContent = '等 ta 这轮说完';
+    } else {
+      const left = at - Date.now();
+      if (left <= 60_000) queuePendingLeft.textContent = '马上就到点';
+      else if (left < 3_600_000) queuePendingLeft.textContent = `还有 ${Math.round(left / 60_000)} 分钟`;
+      else queuePendingLeft.textContent = `还有 ${Math.round(left / 3_600_000)} 小时`;
+    }
+  }
+  if (queuePendingText) {
+    const lines = String(queueLastSent || queueInput?.value || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const head = lines[0] || '（还没写）';
+    queuePendingText.textContent = lines.length > 1 ? `${head}…（共 ${lines.length} 句）` : head;
+  }
+}
+
+/** 把服务端的状态铺到界面上。 */
 function applyQueueState(state) {
   const active = state?.active === true;
   queueActive = active;
-  if (active) {
-    setQueueStatus(String(state?.text || '正在排队'));
-    if (queueStopButton) queueStopButton.hidden = false;
-    renderQueueSendLabel();
-    return;
+  queuePendingAt = Number(state?.scheduledAt) || 0;
+  if (active && queuePendingAt > 0) {
+    setQueueMode('pending');
+    renderQueuePending();
+  } else {
+    setQueueMode('compose');
+    if (active) setQueueStatus(String(state?.text || 'ta 说完就发'));
   }
-  // 没在排：上一次发送的回执（tone=ok）先留着，别让 2 秒后的轮询把它抹了。
-  if (queueStatus?.dataset.tone === 'ok') {
-    if (queueStopButton) queueStopButton.hidden = true;
-    renderQueueSendLabel();
-    return;
-  }
-  setQueueStatus('');
-  if (queueStopButton) queueStopButton.hidden = true;
+  if (queueStopButton) queueStopButton.hidden = !active;
   renderQueueSendLabel();
+  if (active) return;
+  // 没在跑：上一次发送的回执（tone=ok）先留着，别让 2 秒后的轮询把它抹了。
+  if (queueStatus?.dataset.tone === 'ok') return;
+  setQueueStatus('');
 }
 
 async function refreshQueueState() {
@@ -1044,6 +1118,8 @@ async function refreshQueueState() {
     if (seq !== queuePollSeq || toolsSubView !== 'queue') return;
     if (payload?.ok !== true) return;
     applyQueueState(payload);
+    // 卡片上的「还有多久」靠每一次轮询重算，不然它会停在排上那一刻。
+    renderQueuePending();
   } catch {
     // 轮询失败安静忽略：下一轮再试，不往界面上喷错。
   }
@@ -1118,12 +1194,26 @@ async function stopQueuePlan() {
     });
     const payload = await response.json();
     if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || '停不下来。');
-    setQueueStatus(payload.stopped === true ? '停了，不再往下发了' : '本来就没在排', 'ok');
+    setQueueStatus(payload.stopped === true ? '撤回了，还没发出去' : '本来就没在发', 'ok');
     if (queueStopButton) queueStopButton.hidden = true;
   } catch (error) {
     setQueueStatus(String(error?.message || '停不下来，再试一次。').slice(0, 200), 'warn');
   } finally {
     if (queueStopButton) queueStopButton.disabled = false;
+  }
+}
+
+/** 待发卡上的「撤回」：停掉这份话单，回到写稿态（稿子留着）。 */
+async function revokeQueuePlan() {
+  if (queuePendingRevoke) queuePendingRevoke.disabled = true;
+  try {
+    await stopQueuePlan();
+    setQueueMode('compose');
+    queueLastSent = '';
+    renderQueueSendLabel();
+    void setQueueHeight();
+  } finally {
+    if (queuePendingRevoke) queuePendingRevoke.disabled = false;
   }
 }
 
@@ -1425,6 +1515,32 @@ queueMinutesInput?.addEventListener('change', () => {
   queueMinutesInput.value = String(queueMinutes);
   renderQueueWhen();
 });
+
+queueRepeatToggle?.addEventListener('click', () => {
+  queueRepeatOpen = !queueRepeatOpen;
+  renderQueueRepeat();
+});
+
+// 点卡片上那行稿子：回到写稿态，原文带上，改完重新发出就换掉旧的那份。
+queuePendingText?.addEventListener('click', () => {
+  if (queueInput && !queueInput.value.trim() && queueLastSent) queueInput.value = queueLastSent;
+  setQueueMode('compose');
+  queueInput?.focus();
+  void setQueueHeight();
+});
+
+// 改时间：也回到写稿态，直接把时间那一行铺开，从下一个整点开始调。
+queuePendingEdit?.addEventListener('click', () => {
+  if (queueInput && !queueInput.value.trim() && queueLastSent) queueInput.value = queueLastSent;
+  setQueueMode('compose');
+  queueWhen = 'clock';
+  queueClockSeeded = true;
+  resetQueueClock();
+  renderQueueWhen();
+  void setQueueHeight();
+});
+
+queuePendingRevoke?.addEventListener('click', () => { void revokeQueuePlan(); });
 queueInput?.addEventListener('input', () => renderQueueSendLabel());
 refreshVoiceButton.addEventListener('click', () => void loadVoiceReplies({ force: true }));
 readerBackButton.addEventListener('click', () => {

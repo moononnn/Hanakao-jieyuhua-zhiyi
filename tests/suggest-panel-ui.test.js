@@ -192,7 +192,7 @@ test("小工具页的「排队发送」：跟球上那个弹窗同一套控件�
   assert.match(html, /id="queue-rounds-down"/);
   assert.match(html, /id="queue-rounds-up"/);
   assert.match(html, /id="queue-stop"/);
-  assert.match(html, /id="queue-send"[^>]*>就这么发/);
+  assert.match(html, /id="queue-send"[^>]*>发出去/);
   // 三条路由都要接上，不然面板排不了、也看不到进度。
   assert.match(script, /\/queue-plan\/state/);
   assert.match(script, /\/queue-plan\/start/);
@@ -206,16 +206,15 @@ test("小工具页的「排队发送」：跟球上那个弹窗同一套控件�
 test("排队定时：相对时长打头，「定个时刻」自己画，不用原生时间面板", async () => {
   const html = await read("ui/suggest-panel.html");
   const script = await read("ui/assets/suggest-panel.js");
-  // 作者定的口径（2026-12-05）：多数时候是「过几分钟再说」，所以相对档在前。
-  assert.match(html, /data-when="now"[^>]*>排上就发/);
-  assert.match(html, /data-when="5"/);
+  // 作者定的口径（2026-12-05 二版）：多数时候是「过几分钟再说」，所以相对档在前。
+  assert.match(html, /data-when="now"[^>]*>ta 说完就发/);
+  assert.match(html, /data-when="5"[^>]*>过 5 分钟/);
   assert.match(html, /data-when="30"/);
   assert.match(html, /data-when="60"/);
-  assert.match(html, /data-when="180"/);
   // 固定档不够就自己填分钟数（她自己要的），但不要“到几点”那种绝对时间。
-  assert.match(html, /data-when="minutes"[^>]*>多少分钟后/);
+  assert.match(html, /data-when="minutes"[^>]*>过多久/);
   assert.match(html, /id="queue-minutes-input"[^>]*type="number"/);
-  assert.match(html, /data-when="clock"[^>]*>定个时刻/);
+  assert.match(html, /data-when="clock"[^>]*>到几点/);
   // 精确到点用自己画的步进器，原生 <input type="time"> 的钟面样式改不动。
   assert.doesNotMatch(html, /type="time"/);
   assert.match(html, /id="queue-clock"/);
@@ -223,6 +222,16 @@ test("排队定时：相对时长打头，「定个时刻」自己画，不用�
   assert.match(html, /id="queue-minute-up"/);
   assert.match(script, /function queueWhenStamp/);
   assert.match(script, /function queueClockStamp/);
+  // 排上之后不是继续摆着表单，而是收成一张待发卡：几时发 + 还剩多久 + 稿子 + 改/撤。
+  assert.match(html, /id="queue-pending"[^>]*class="queue-pending"/);
+  assert.match(html, /id="queue-pending-when"/);
+  assert.match(html, /id="queue-pending-revoke"[^>]*>撤回/);
+  assert.match(html, /id="queue-pending-edit"[^>]*>改时间/);
+  assert.match(script, /function setQueueMode/);
+  // 「多说几遍」平时收着（小众需求），点了才展开；收起时回到 1 遍。
+  assert.match(html, /id="queue-repeat-toggle"/);
+  assert.match(html, /id="queue-repeat"[^>]*hidden/);
+  assert.match(script, /queueRepeatOpen \? '收起' : '想让它多说几遍'/);
   // 定了个已经过去的点：按明天算，并且在回执里说清楚，不默默顺延。
   assert.match(script, /at <= Date\.now\(\) \+ 5_000\) at = queueClockStamp\('tomorrow'\)/);
 });
@@ -231,7 +240,7 @@ test("排队发完不清稿，稿子改了按钮变「重新排队」", async ()
   const script = await read("ui/assets/suggest-panel.js");
   // 实机（2026-10-23）：发完就把输入框抹了，想改一个字重排得从头再写。
   assert.match(script, /queueLastSent/);
-  assert.match(script, /queueDraftChanged\(\) \? '重新排队' : '就这么发'/);
+  assert.match(script, /queueDraftChanged\(\) \? '重新发出' : '发出去'/);
   // 发送成功后不再清空输入框。
   assert.doesNotMatch(script, /queueLastSent = text;[\s\S]{0,120}queueInput\.value = ''/);
 });

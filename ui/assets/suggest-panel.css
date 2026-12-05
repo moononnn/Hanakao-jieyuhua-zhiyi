@@ -977,6 +977,89 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
 /* display:flex 会盖掉 hidden 属性，这行不能省。 */
 .queue-view[hidden] { display: none; }
 
+/* 面板里这些块自己都声明了 flex，hidden 属性单用不管用，统一兜一层。 */
+.queue-view [hidden] { display: none !important; }
+
+/* 写稿态下那行「多说几遍」：平时就一颗小胶囊，点了才展开 */
+.queue-repeat-toggle {
+  align-self: flex-start;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px dashed var(--line);
+  border-radius: 99px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.queue-repeat-toggle:hover { color: var(--primary-deep); border-color: var(--primary); }
+.queue-repeat-toggle:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+
+/* 排上之后的待发卡：设置区全部让位，只剩这张 */
+.queue-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--primary-soft);
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+}
+
+.queue-pending-when-row { display: flex; align-items: center; gap: 8px; }
+
+.queue-pending-clock { font-size: 14px; line-height: 1; }
+
+.queue-pending-when {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.queue-pending-left {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.queue-pending-text {
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-pending-text:hover { border-color: var(--primary); }
+.queue-pending-text:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+
+.queue-pending-actions { display: flex; gap: 8px; }
+
+.queue-pending-btn {
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--primary-deep);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.queue-pending-btn:hover { border-color: var(--primary); }
+.queue-pending-btn:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.queue-pending-btn.danger { color: var(--pink); }
+.queue-pending-btn.danger:hover { border-color: var(--pink); }
+
 .queue-input {
   min-height: 86px;
   max-height: 150px;

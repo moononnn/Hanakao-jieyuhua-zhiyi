@@ -122,13 +122,13 @@ test("还挂在宿主排队的那一句没被接走时，不再送下一句", ()
   assert.equal(registry.nextText("s1"), "第二句");
 });
 
-test("状态条那句话写的是排到第几轮", () => {
+test("状态条那句话说的是还剩几次没发", () => {
   const registry = new QueuePlanRegistry();
   const built = buildQueueItems("一句\n两句\n三句", { rounds: 1 });
   registry.start({ sessionId: "s1", items: built.items });
-  assert.equal(describeQueuePlan(registry.get("s1")), "排队中 第 1/3 轮");
+  assert.equal(describeQueuePlan(registry.get("s1")), "还有 3 次没发");
   registry.markFired("s1");
-  assert.equal(describeQueuePlan(registry.get("s1")), "排队中 第 2/3 轮");
+  assert.equal(describeQueuePlan(registry.get("s1")), "还有 2 次没发");
   assert.equal(describeQueuePlan(null), "");
 });
 
@@ -155,11 +155,11 @@ test("定时话单：没到点不算到点，到点后才轮到它", () => {
   const started = registry.start({ sessionId: "s1", items: built.items, scheduledAt: at });
   assert.equal(started.state.scheduledAt, at);
   assert.equal(registry.isDue("s1"), false, "还没到点，不该发");
-  assert.match(describeQueuePlan(registry.get("s1")), /^定时 .+ 发$/, "没到点时状态条说的是几点发");
+  assert.match(describeQueuePlan(registry.get("s1")), /^到 .+ 再发$/, "没到点时状态条说的是几点发");
   assert.equal(registry.peekText("s1"), "早点睡", "下一句还等着，只是不发");
   registry.clearSchedule("s1");
   assert.equal(registry.isDue("s1"), true);
-  assert.equal(describeQueuePlan(registry.get("s1")), "排队中 第 1/1 轮", "发了之后回到排队文案");
+  assert.equal(describeQueuePlan(registry.get("s1")), "还有 1 次没发", "发了之后回到排队文案");
 });
 
 test("定时时间已经过去就不算定时，否则话单会永久卡住", () => {
@@ -227,7 +227,7 @@ test("发之前记下的那句话不占轮数", () => {
   assert.equal(registry.get("s1").done, 0, "记下不等于发出，轮数不能动");
   registry.markFired("s1");
   assert.equal(registry.get("s1").done, 1);
-  assert.equal(describeQueuePlan(registry.get("s1")), "排队中 第 2/2 轮");
+  assert.equal(describeQueuePlan(registry.get("s1")), "还有 1 次没发");
 });
 
 test("用户自己开口时话单停：我们发的那句不算用户插话", () => {

@@ -1229,12 +1229,14 @@ activeFusionServiceDispose = disposeFusionService;
     // 定时还没到点：这时候讲「已发 0/3 轮」看不出在等什么，直接说几点发。
     const at = Number(plan?.scheduledAt || 0);
     if (at && at > Date.now()) {
-      const when = `定时 ${describeQueueWhen(at)} 发`;
+      const left = at - Date.now();
+      const leftText = left <= 60_000 ? "马上就到点" : `还有 ${Math.round(left / 60_000)} 分钟`;
+      const when = `到 ${describeQueueWhen(at)} 发 · ${leftText}`;
       return preview ? `${when} · ${preview.length > 80 ? `${preview.slice(0, 80)}…` : preview}` : when;
     }
     // 说「已发几句 / 共几轮」，不说「第几轮」：说第几轮时，发完第一句还是第 1 轮，
     // 看着像一句都没发出去（实机反馈）。已发数每送一句就动一下，进度才看得见。
-    const head = total ? `排队中 已发 ${Math.min(done, total)}/${total} 轮` : "排队中";
+    const head = total ? `还有 ${Math.max(0, total - done)} 次没发` : "等着发";
     const body = preview.length > 80 ? `${preview.slice(0, 80)}…` : preview;
     return body ? `${head} · ${body}` : head;
   }
@@ -1256,7 +1258,14 @@ activeFusionServiceDispose = disposeFusionService;
       wantIds.add(id);
       queueBannerShown.set(id, path);
       try {
-        await sdk.inputBanner.set({ sessionPath: path, bannerId: QUEUE_BANNER_ID, text: describeQueueBanner(plan) });
+        await sdk.inputBanner.set({
+          sessionPath: path,
+          bannerId: QUEUE_BANNER_ID,
+          text: describeQueueBanner(plan),
+          // 只挂一颗「撤回」：点了当场停。改时间在知意的排队页那张待发卡上——
+          // App 没有主动打开自己面板的通道，条子上的按钮没法把面板叫出来。
+          buttons: [{ id: "revoke", title: "撤回", action: { kind: "notify-plugin" } }],
+        });
       } catch (error) {
         // 挂不上就算了：这只是提示，不能因为一条提示条把排队本身带坏。
         safeLog.debug("排队提示条没挂上", { error: String(error?.message || error).slice(0, 120) });
@@ -1288,6 +1297,28 @@ activeFusionServiceDispose = disposeFusionService;
   }
 
   /** 用户把提示条关掉了：这一轮排队内不再重挂。 */
+  /**
+   * 提示条上那颗「撤回」被按了：当场停掉，不等人去开面板。
+   * 宿主只告诉「某条提示条上的某个按钮被按了」，不保证带上按钮编号；
+   * 这里只挂了一个按钮，不区分也不会有歧义。
+   */
+  function noteQueueBannerButton(event, sessionPath) {
+    const kind = String(event?.kind || "");
+    if (kind !== "button") return false;
+    const payload = event?.payload ?? event?.data ?? event ?? {};
+    const bannerId = String(payload?.bannerId ?? event?.bannerId ?? "");
+    if (bannerId && bannerId !== QUEUE_BANNER_ID) return false;
+    const running = queuePlans.list().filter((item) => item.status === "running");
+    if (!running.length) return false;
+    let targetId = String(event?.sessionId || "");
+    if (!queuePlans.get(targetId)) targetId = running.length === 1 ? running[0].sessionId : "";
+    if (!targetId) return false;
+    const stopped = queuePlans.stop(targetId, "在提示条上点了撤回");
+    safeLog.info(stopped.ok ? "排队话单被提示条撤回" : "提示条撤回时已经没有可停的话单");
+    void pushQueueState(null, { message: stopped.ok ? "撤回了，还没发出去" : "本来就没在发" });
+    return true;
+  }
+
   function noteQueueBannerDismissed(event, sessionPath) {
     const kind = String(event?.kind || "");
     if (kind !== "dismissed") return false;
@@ -2671,6 +2702,13 @@ activeFusionServiceDispose = disposeFusionService;
   }, 2_000);
   queueBridgeTimer.unref?.();
 
+  // 定时话单的提示条上写着「还有几分钟」：自己隔一阵重挂一次，不必等状态变化。
+  const queueBannerTick = setInterval(() => {
+    if (!queuePlans.list().some((item) => item.status === "running" && item.scheduledAt)) return;
+    void syncQueueBanner();
+  }, 30_000);
+  queueBannerTick.unref?.();
+
   async function sendResumeContinue(sessionId, agentId = "", token = null) {
     // 空编号会回退到 sendToConversation 的「最近会话」，等于插话插到别的窗口。
     if (!sessionId) {
@@ -3085,6 +3123,7 @@ activeFusionServiceDispose = disposeFusionService;
         // 输入框上方那两条提示：用户手动关掉时记一笔，不再重挂。
         if (String(event?.type || "").includes(":banner")) {
           if (noteShutdownBannerEvent(event, sessionPath)) return;
+          if (noteQueueBannerButton(event, sessionPath)) return;
           if (noteQueueBannerDismissed(event, sessionPath)) return;
         }
         void handleResumeEvent(event, sessionPath);

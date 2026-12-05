@@ -815,31 +815,31 @@
           </div>
         </div>
 
-        <textarea id="queue-input" class="polish-input queue-input" rows="4" spellcheck="false" placeholder="一句一行，ta 说完就发。"></textarea>
+        <textarea id="queue-input" class="polish-input queue-input" rows="4" spellcheck="false" placeholder="一行一句，ta 说完就发。"></textarea>
 
-        <div class="queue-rounds">
-          <span class="queue-rounds-label">每句排</span>
-          <button id="queue-rounds-down" class="queue-step" type="button" aria-label="少排一轮">−</button>
+        <button id="queue-repeat-toggle" class="queue-repeat-toggle" type="button" aria-expanded="false">想让它多说几遍</button>
+        <div id="queue-repeat" class="queue-rounds" hidden>
+          <span class="queue-rounds-label">每句说</span>
+          <button id="queue-rounds-down" class="queue-step" type="button" aria-label="少说一遍">−</button>
           <output id="queue-rounds" class="queue-rounds-value" aria-live="polite">1</output>
-          <span class="queue-rounds-unit">轮</span>
-          <button id="queue-rounds-up" class="queue-step" type="button" aria-label="多排一轮">＋</button>
+          <span class="queue-rounds-unit">遍</span>
+          <button id="queue-rounds-up" class="queue-step" type="button" aria-label="多说一遍">＋</button>
         </div>
 
         <div class="queue-when">
           <div class="queue-when-quick" role="group" aria-label="什么时候发">
-            <button class="queue-when-btn on" type="button" data-when="now" aria-pressed="true">排上就发</button>
-            <button class="queue-when-btn" type="button" data-when="5" aria-pressed="false">5 分钟</button>
-            <button class="queue-when-btn" type="button" data-when="30" aria-pressed="false">30 分钟</button>
-            <button class="queue-when-btn" type="button" data-when="60" aria-pressed="false">1 小时</button>
-            <button class="queue-when-btn" type="button" data-when="180" aria-pressed="false">3 小时</button>
-            <button class="queue-when-btn" type="button" data-when="minutes" aria-pressed="false">多少分钟后</button>
-            <button class="queue-when-btn" type="button" data-when="clock" aria-pressed="false">定个时刻</button>
+            <button class="queue-when-btn on" type="button" data-when="now" aria-pressed="true">ta 说完就发</button>
+            <button class="queue-when-btn" type="button" data-when="5" aria-pressed="false">过 5 分钟</button>
+            <button class="queue-when-btn" type="button" data-when="30" aria-pressed="false">过 30 分钟</button>
+            <button class="queue-when-btn" type="button" data-when="60" aria-pressed="false">过 1 小时</button>
+            <button class="queue-when-btn" type="button" data-when="minutes" aria-pressed="false">过多久</button>
+            <button class="queue-when-btn" type="button" data-when="clock" aria-pressed="false">到几点</button>
           </div>
           <div id="queue-minutes" class="queue-minutes" hidden>
             <label class="queue-minutes-row">
               <span>过</span>
               <input id="queue-minutes-input" class="queue-minutes-input" type="number" min="1" max="1440" step="1" inputmode="numeric" aria-label="多少分钟后发">
-              <span>分钟后发</span>
+              <span>分钟</span>
             </label>
             <span id="queue-minutes-note" class="queue-when-note" role="status" aria-live="polite"></span>
           </div>
@@ -861,15 +861,31 @@
           </div>
         </div>
 
-        <p class="queue-hint">你开口就停，最多 50 轮；定了时间就到点再发第一句。</p>
+        <p class="queue-hint">你自己说话它就停，最多 50 次。</p>
+
+        <!-- 排上之后：设置区让位，只留这张待发卡；点稿子那行就能改。 -->
+        <div id="queue-pending" class="queue-pending" hidden>
+          <div class="queue-pending-when-row">
+            <span class="queue-pending-clock" aria-hidden="true">⏳</span>
+            <div>
+              <p id="queue-pending-when" class="queue-pending-when"></p>
+              <p id="queue-pending-left" class="queue-pending-left"></p>
+            </div>
+          </div>
+          <button id="queue-pending-text" class="queue-pending-text" type="button" title="点一下改这句稿子"></button>
+          <div class="queue-pending-actions">
+            <button id="queue-pending-edit" class="queue-pending-btn" type="button">改时间</button>
+            <button id="queue-pending-revoke" class="queue-pending-btn danger" type="button">撤回</button>
+          </div>
+        </div>
 
         <div id="queue-status-row" class="queue-status-row" hidden>
           <p id="queue-status" class="queue-status" role="status" aria-live="polite"></p>
-          <button id="queue-stop" class="queue-stop" type="button">停</button>
+          <button id="queue-stop" class="queue-stop" type="button">撤回</button>
         </div>
 
         <div class="queue-actions">
-          <button id="queue-send" class="polish-run" type="button">就这么发</button>
+          <button id="queue-send" class="polish-run" type="button">发出去</button>
           <button id="queue-cancel" class="polish-send" type="button">取消</button>
         </div>
       </div>

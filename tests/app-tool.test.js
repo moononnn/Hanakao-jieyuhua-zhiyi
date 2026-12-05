@@ -1363,7 +1363,7 @@ test("排队一开始就在输入框上方挂提示条，写清轮次与文案",
   const banner = mock.inputBannerCalls.filter((item) => item.kind === "set").pop();
   assert.ok(banner, "排队跑起来就该挂一条提示");
   assert.equal(banner.bannerId, "zhiyi-queue");
-  assert.match(banner.text, /排队中 已发 1\/2 轮/);
+  assert.match(banner.text, /还有 1 次没发/);
   assert.match(banner.text, /在吗/);
 
   // 排队停下来以后提示要自己收，不能挂在上面不走（实机：一直显示 1/2）。
@@ -1398,7 +1398,7 @@ test("定了时间就先等着：不发第一句，提示条说的是几点发",
   await new Promise((resolve) => setTimeout(resolve, 30));
   const banner = mock.inputBannerCalls.filter((item) => item.kind === "set").pop();
   assert.ok(banner, "定时中也该挂一条提示，让人知道这事还在等着");
-  assert.match(banner.text, /定时 .+ 发/);
+  assert.match(banner.text, /到 .+ 发 · 还有/);
   // 收尾：停掉，别把定时器留在测试进程里。
   await mock.route("POST", "/queue-plan/stop")({
     req: { json: async () => ({ sessionId: "sess_this" }) },
