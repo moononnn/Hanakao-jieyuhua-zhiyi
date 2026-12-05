@@ -826,14 +826,29 @@
         </div>
 
         <div class="queue-when">
-          <span class="queue-when-label">什么时候发</span>
-          <div class="queue-when-modes" role="group" aria-label="什么时候发">
-            <button id="queue-when-now" class="queue-when-btn on" type="button" aria-pressed="true">现在就发</button>
-            <button id="queue-when-later" class="queue-when-btn" type="button" aria-pressed="false">定个时间</button>
+          <div class="queue-when-quick" role="group" aria-label="什么时候发">
+            <button class="queue-when-btn on" type="button" data-when="now" aria-pressed="true">马上</button>
+            <button class="queue-when-btn" type="button" data-when="5" aria-pressed="false">5 分钟</button>
+            <button class="queue-when-btn" type="button" data-when="30" aria-pressed="false">30 分钟</button>
+            <button class="queue-when-btn" type="button" data-when="60" aria-pressed="false">1 小时</button>
+            <button class="queue-when-btn" type="button" data-when="180" aria-pressed="false">3 小时</button>
+            <button class="queue-when-btn" type="button" data-when="custom" aria-pressed="false">定个时刻</button>
           </div>
-          <div id="queue-time-wrap" class="queue-time-wrap" hidden>
-            <input id="queue-time" class="queue-time" type="time" step="60" aria-label="几点发">
-            <span id="queue-time-hint" class="queue-time-hint" role="status" aria-live="polite"></span>
+          <div id="queue-clock" class="queue-clock" hidden>
+            <div class="queue-clock-days" role="group" aria-label="哪天">
+              <button id="queue-day-today" class="queue-day-btn on" type="button" aria-pressed="true">今天</button>
+              <button id="queue-day-tomorrow" class="queue-day-btn" type="button" aria-pressed="false">明天</button>
+            </div>
+            <div class="queue-clock-steppers">
+              <button id="queue-hour-down" class="queue-step" type="button" aria-label="早一小时">−</button>
+              <output id="queue-hour" class="queue-clock-value" aria-live="polite">08</output>
+              <button id="queue-hour-up" class="queue-step" type="button" aria-label="晚一小时">＋</button>
+              <span class="queue-clock-colon" aria-hidden="true">:</span>
+              <button id="queue-minute-down" class="queue-step" type="button" aria-label="早五分钟">−</button>
+              <output id="queue-minute" class="queue-clock-value" aria-live="polite">00</output>
+              <button id="queue-minute-up" class="queue-step" type="button" aria-label="晚五分钟">＋</button>
+            </div>
+            <p id="queue-when-note" class="queue-when-note" role="status" aria-live="polite"></p>
           </div>
         </div>
 

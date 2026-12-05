@@ -9922,8 +9922,9 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self._request_seq = 0
         self._target_seq = 0
         self._rounds = 1
-        # 定时："now" 或 "later"。定的是整份话单什么时候开口，后面每轮还是排队那套。
-        self._when_mode = "now"
+        # 定时："now" | "5" | "30" | "60" | "180" | "custom"。相对时长打头。
+        self._when = "now"
+        self._clock_day = "today"
         # 稿子留到下一次用：发出去不清，改了字才能「重新排队」。
         self._last_sent_text = ""     # 上一次真的排出去的那份文案
         self._pending_text = ""        # 正在排的那份（回包回来才知道成不成）
@@ -10041,33 +10042,53 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         rounds_row.addStretch(1)
         root.addLayout(rounds_row)
 
-        # 什么时候发：现在就发 / 定个时间（到点才开口）。
-        when_row = QHBoxLayout()
-        when_row.setSpacing(6)
+        # 什么时候发：相对时长打头（多数时候是「过几分钟再说」），精确到点走「定个时刻」。
         self.lbl_when_title = QLabel("什么时候发")
         self.lbl_when_title.setObjectName("qpRoundsLabel")
-        when_row.addWidget(self.lbl_when_title)
-        self.btn_when_now = QPushButton("现在就发")
-        self.btn_when_now.setObjectName("qpWhenBtn")
-        self.btn_when_now.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_when_now.setToolTip("排上就发；ta 还在回话就等这轮说完")
-        self.btn_when_now.clicked.connect(lambda: self._set_when_mode("now"))
-        when_row.addWidget(self.btn_when_now)
-        self.btn_when_later = QPushButton("定个时间")
-        self.btn_when_later.setObjectName("qpWhenBtn")
-        self.btn_when_later.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_when_later.setToolTip("到点才发第一句；过了这个点算明天")
-        self.btn_when_later.clicked.connect(lambda: self._set_when_mode("later"))
-        when_row.addWidget(self.btn_when_later)
+        root.addWidget(self.lbl_when_title)
+        self.when_buttons = {}
+        when_grid = QGridLayout()
+        when_grid.setSpacing(6)
+        when_grid.setContentsMargins(0, 0, 0, 0)
+        quick_rows = [
+            [("now", "马上"), ("5", "5 分钟"), ("30", "30 分钟")],
+            [("60", "1 小时"), ("180", "3 小时"), ("custom", "定个时刻")],
+        ]
+        for row_index, row in enumerate(quick_rows):
+            for col_index, (value, label) in enumerate(row):
+                btn = QPushButton(label)
+                btn.setObjectName("qpWhenBtn")
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.clicked.connect(lambda _checked=False, v=value: self._set_when(v))
+                when_grid.addWidget(btn, row_index, col_index)
+                self.when_buttons[value] = btn
+        root.addLayout(when_grid)
+
+        # 「定个时刻」展开的一排：今天/明天 + 时:分。框默认收着，选中才露。
+        self.clock_row = QWidget()
+        clock_layout = QHBoxLayout(self.clock_row)
+        clock_layout.setContentsMargins(0, 0, 0, 0)
+        clock_layout.setSpacing(6)
+        self.btn_day_today = QPushButton("今天")
+        self.btn_day_today.setObjectName("qpDayBtn")
+        self.btn_day_today.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_day_today.clicked.connect(lambda: self._set_clock_day("today"))
+        clock_layout.addWidget(self.btn_day_today)
+        self.btn_day_tomorrow = QPushButton("明天")
+        self.btn_day_tomorrow.setObjectName("qpDayBtn")
+        self.btn_day_tomorrow.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_day_tomorrow.clicked.connect(lambda: self._set_clock_day("tomorrow"))
+        clock_layout.addWidget(self.btn_day_tomorrow)
         self.time_edit = QTimeEdit()
         self.time_edit.setObjectName("qpTime")
         self.time_edit.setDisplayFormat("HH:mm")
         self.time_edit.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self.time_edit.setFixedWidth(62)
+        self.time_edit.setFixedWidth(66)
         self.time_edit.timeChanged.connect(lambda _t: self._render_when())
-        when_row.addWidget(self.time_edit)
-        when_row.addStretch(1)
-        root.addLayout(when_row)
+        clock_layout.addWidget(self.time_edit)
+        clock_layout.addStretch(1)
+        self.clock_row.setVisible(False)
+        root.addWidget(self.clock_row)
 
         # 定时说明单独一行：一行里塞不下就挤成两行，不如让它自己占一行。
         self.lbl_when_hint = QLabel("")
@@ -10219,27 +10240,46 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.btn_round_plus.setEnabled(self._rounds < 50)
 
     # ── 什么时候发 ──
-    def _set_when_mode(self, mode):
-        self._when_mode = "later" if mode == "later" else "now"
+    def _set_when(self, value):
+        known = ("now", "5", "30", "60", "180", "custom")
+        self._when = value if value in known else "now"
+        if self._when == "custom" and not self.time_edit.time().isValid():
+            self.time_edit.setTime(self._next_whole_hour())
+        self._render_when()
+
+    def _set_clock_day(self, day):
+        self._clock_day = "tomorrow" if day == "tomorrow" else "today"
         self._render_when()
 
     def _next_whole_hour(self):
-        """切到「定个时间」时给个不尴尬的默认值：下一个整点。"""
+        """切到「定个时刻」时给个不尴尬的默认值：下一个整点。"""
         nxt = (datetime.datetime.now() + datetime.timedelta(hours=1)).replace(
             minute=0, second=0, microsecond=0
         )
         return QTime(nxt.hour, 0)
 
-    def _queue_stamp_from_time(self):
-        """「时:分」换成毫秒时间戳；已过的点算明天。"""
+    def _clock_stamp(self, day=None):
+        """「今天/明天 + 时:分」换成毫秒时间戳。"""
         t = self.time_edit.time()
         if not t.isValid():
             return 0
         now = datetime.datetime.now()
         at = now.replace(hour=t.hour(), minute=t.minute(), second=0, microsecond=0)
-        if at <= now + datetime.timedelta(seconds=30):
+        if (day or self._clock_day) == "tomorrow":
             at += datetime.timedelta(days=1)
         return int(at.timestamp() * 1000)
+
+    def _when_stamp(self):
+        """选中的档位换算成时间戳；0 = 马上。"""
+        if self._when == "now":
+            return 0
+        if self._when == "custom":
+            return self._clock_stamp()
+        try:
+            minutes = int(self._when)
+        except (TypeError, ValueError):
+            return 0
+        return int((time.time() + minutes * 60) * 1000)
 
     def _describe_stamp(self, at_ms):
         at = datetime.datetime.fromtimestamp(int(at_ms) / 1000)
@@ -10251,22 +10291,30 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         return f"{at.month} 月 {at.day} 日 {at:%H:%M}"
 
     def _render_when(self):
-        if not hasattr(self, "btn_when_now"):
+        if not hasattr(self, "when_buttons"):
             return
-        later = self._when_mode == "later"
-        if later and not self.time_edit.time().isValid():
-            self.time_edit.setTime(self._next_whole_hour())
-        for btn, on in ((self.btn_when_now, not later), (self.btn_when_later, later)):
+        custom = self._when == "custom"
+        for value, btn in self.when_buttons.items():
+            on = value == self._when
             btn.setProperty("on", "true" if on else "false")
             btn.style().unpolish(btn)
             btn.style().polish(btn)
-        self.time_edit.setVisible(later)
-        if later:
-            at = self._queue_stamp_from_time()
-            self.lbl_when_hint.setText(f"{self._describe_stamp(at)} 发" if at else "选个时间")
-        else:
+        self.clock_row.setVisible(custom)
+        self.lbl_when_hint.setVisible(custom)
+        if not custom:
             self.lbl_when_hint.setText("")
-        self.lbl_when_hint.setVisible(later)
+            self._resize_after_target_change()
+            return
+        at = self._clock_stamp()
+        passed = at <= int(time.time() * 1000) + 5_000
+        if passed:
+            self.lbl_when_hint.setText(f"{self._describe_stamp(self._clock_stamp('tomorrow'))} 发（今天这个点已经过了）")
+        else:
+            self.lbl_when_hint.setText(f"{self._describe_stamp(at)} 发")
+        for btn, on in ((self.btn_day_today, self._clock_day == "today"), (self.btn_day_tomorrow, self._clock_day == "tomorrow")):
+            btn.setProperty("on", "true" if on else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
         self._resize_after_target_change()
 
     # ── 排进去 ──
@@ -10289,8 +10337,11 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             self._set_status("太长了，精简一点再排", ok=False)
             return
         at_ms = 0
-        if self._when_mode == "later":
-            at_ms = self._queue_stamp_from_time()
+        if self._when != "now":
+            at_ms = self._when_stamp()
+            # 定了个已经过去的点：按明天算，回执里会说清楚，不默默顺延。
+            if self._when == "custom" and at_ms <= int(time.time() * 1000) + 5_000:
+                at_ms = self._clock_stamp("tomorrow")
             if not at_ms:
                 self._set_status("先选个时间", ok=False)
                 return
@@ -10410,8 +10461,9 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.lbl_rounds.setText("1")
         self.btn_round_minus.setEnabled(False)
         self.btn_round_plus.setEnabled(True)
-        # 每次打开都从「现在就发」开始，不让上一次的定时跟着下一次排进去。
-        self._when_mode = "now"
+        # 每次打开都从「马上」开始，不让上一次的定时跟着下一次排进去。
+        self._when = "now"
+        self._clock_day = "today"
         self._render_when()
         # 盖着面板时 App 推过来的话单状态看不到：打开这一下把球手里的最后一份铺上去，
         # 不然刚定的那份要等它下一次推才显示。
@@ -10620,6 +10672,15 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             QPushButton#qpWhenBtn[on="true"] {{
                 color: {c['accent_deep']}; background: {c['surface_alt']};
                 border-color: {c['accent']}; font-weight: 600;
+            }}
+            QPushButton#qpDayBtn {{
+                color: {c['sub']}; background: {c['surface']};
+                border: 1px solid {c['border']}; border-radius: 99px;
+                font-size: 11px; padding: 2px 10px; min-height: 20px;
+            }}
+            QPushButton#qpDayBtn:hover {{ border-color: {c['accent']}; }}
+            QPushButton#qpDayBtn[on="true"] {{
+                color: {c['accent_deep']}; border-color: {c['accent']}; font-weight: 600;
             }}
             QTimeEdit#qpTime {{
                 color: {c['ink']}; background: {c['surface']};

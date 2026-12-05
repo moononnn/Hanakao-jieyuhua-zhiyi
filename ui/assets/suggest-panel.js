@@ -49,11 +49,17 @@ const queueStatus = document.getElementById('queue-status');
 const queueStopButton = document.getElementById('queue-stop');
 const queueCancelButton = document.getElementById('queue-cancel');
 const queueSendButton = document.getElementById('queue-send');
-const queueWhenNow = document.getElementById('queue-when-now');
-const queueWhenLater = document.getElementById('queue-when-later');
-const queueTimeWrap = document.getElementById('queue-time-wrap');
-const queueTimeInput = document.getElementById('queue-time');
-const queueTimeHint = document.getElementById('queue-time-hint');
+const queueWhenButtons = [...document.querySelectorAll('.queue-when-btn')];
+const queueClock = document.getElementById('queue-clock');
+const queueDayToday = document.getElementById('queue-day-today');
+const queueDayTomorrow = document.getElementById('queue-day-tomorrow');
+const queueHourValue = document.getElementById('queue-hour');
+const queueMinuteValue = document.getElementById('queue-minute');
+const queueHourDown = document.getElementById('queue-hour-down');
+const queueHourUp = document.getElementById('queue-hour-up');
+const queueMinuteDown = document.getElementById('queue-minute-down');
+const queueMinuteUp = document.getElementById('queue-minute-up');
+const queueWhenNote = document.getElementById('queue-when-note');
 const polishPage = document.getElementById('polish-page');
 const polishInput = document.getElementById('polish-input');
 const polishResult = document.getElementById('polish-result');
@@ -131,9 +137,8 @@ const VOICE_READER_PANEL_HEIGHT = 560;
 const POLISH_PANEL_HEIGHT = 420;
 const POLISH_PANEL_HEIGHT_WITH_RESULT = 550;
 const TOOLS_PANEL_HEIGHT = 300;
-// 排队那层比格子高：输入框、轮数行、什么时候发、提示、状态、按钮都要摆下；
-// 切到「定个时间」会再展开一行，那一行的高度在 renderQueueWhen 里补。
-const QUEUE_PANEL_HEIGHT = 456;
+// 排队那层的高度不再写死：内容（尤其「定个时刻」展开的那排）变了就按实测报，
+// 免得固定值高时一片空白、矮时一条滚动。
 // 面板高度上限。
 //
 // 2026-10-28 实测：小工具那页含页签真实需要 561px，而当时上限是 560——
@@ -162,9 +167,14 @@ let queuePollSeq = 0;
 // 按钮要变成「重新排队」，否则改了字再按同一个按钮，人以为生效了其实没有。
 let queueLastSent = '';
 let queueActive = false;
-// 定时：'now' 或 'later'。定的是整份话单什么时候开口，后面每轮还是按排队那套走。
-let queueWhenMode = 'now';
+// 定时：'now' | '5' | '30' | '60' | '180' | 'custom'。相对档最常用，精确到点走 custom。
+let queueWhen = 'now';
 let queueScheduledAt = 0;
+// 「定个时刻」里选中的是哪天几点（分钟按 5 分一格）。
+let queueClockDay = 'today';
+let queueClockHour = 8;
+let queueClockMinute = 0;
+let queueClockSeeded = false;
 // 理顺这一页的状态：最初那版原话是安全锚点，上一版结果是「迭代」的依据。
 // 两者都只活在这一页里，换会话就清掉。
 let polishSource = '';
@@ -220,7 +230,8 @@ function syncPanelContext(context) {
     if (queueInput) queueInput.value = '';
     queueLastSent = '';
     queueActive = false;
-    queueWhenMode = 'now';
+    queueWhen = 'now';
+    queueClockSeeded = false;
     renderQueueWhen();
     renderQueueSendLabel();
     setQueueStatus('');
@@ -863,26 +874,31 @@ function stepQueueRounds(delta) {
   renderQueueRounds();
 }
 
-/** 下一个整点：切到「定个时间」时给个不尴尬的默认值。 */
-function nextWholeHour() {
-  const d = new Date();
-  d.setMinutes(0, 0, 0);
-  d.setHours(d.getHours() + 1);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** 相对档：马上 / 多少分钟后。返回要用的时间戳（0 表示马上）。 */
+function queueWhenStamp() {
+  if (queueWhen === 'now') return 0;
+  if (queueWhen === 'custom') return queueClockStamp();
+  const minutes = Number(queueWhen);
+  if (!Number.isFinite(minutes) || minutes <= 0) return 0;
+  return Date.now() + minutes * 60_000;
 }
 
-/** 「时:分」换成时间戳。已过的点算明天（用户写了个早上的时间，意思就是明早）。 */
-function queueTimeToStamp(value) {
-  const text = String(value || '').trim();
-  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
-  if (!match) return 0;
-  const hh = Number(match[1]);
-  const mm = Number(match[2]);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh > 23 || mm > 59) return 0;
+/** 「今天/明天 + 时:分」换成时间戳。 */
+function queueClockStamp(day = queueClockDay, hour = queueClockHour, minute = queueClockMinute) {
   const now = new Date();
-  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
-  if (at.getTime() <= Date.now() + 30_000) at.setDate(at.getDate() + 1);
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+  if (day === 'tomorrow') at.setDate(at.getDate() + 1);
   return at.getTime();
+}
+
+/** 切到「定个时刻」时给个不尴尬的默认值：下一个整点。 */
+function resetQueueClock() {
+  const now = new Date();
+  const next = new Date(now.getTime() + 60 * 60_000);
+  next.setMinutes(0, 0, 0);
+  queueClockHour = next.getHours();
+  queueClockMinute = 0;
+  queueClockDay = next.toDateString() === now.toDateString() ? 'today' : 'tomorrow';
 }
 
 /** 定时那一刻说成人话：今天 20:30 / 明天 08:00。 */
@@ -896,26 +912,58 @@ function describeQueueStamp(at) {
   return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${clock}`;
 }
 
-/** 定时那一行的三种状态：现在就发 / 定个时间（未选）/ 定个时间（已选）。 */
-function renderQueueWhen() {
-  const later = queueWhenMode === 'later';
-  queueWhenNow?.classList.toggle('on', !later);
-  queueWhenNow?.setAttribute('aria-pressed', String(!later));
-  queueWhenLater?.classList.toggle('on', later);
-  queueWhenLater?.setAttribute('aria-pressed', String(later));
-  if (queueTimeWrap) queueTimeWrap.hidden = !later;
-  if (!later) {
-    queueScheduledAt = 0;
-    if (queueTimeHint) queueTimeHint.textContent = '';
-  } else {
-    if (queueTimeInput && !queueTimeInput.value) queueTimeInput.value = nextWholeHour();
-    queueScheduledAt = queueTimeToStamp(queueTimeInput?.value);
-    if (queueTimeHint) {
-      queueTimeHint.textContent = queueScheduledAt ? `${describeQueueStamp(queueScheduledAt)} 发` : '选个时间';
-    }
+/** 时/分步进（分钟按 5 分一格，绕回 24 小时）。 */
+function stepQueueClock(hourDelta, minuteDelta) {
+  let total = queueClockHour * 60 + queueClockMinute + hourDelta * 60 + minuteDelta;
+  total = ((total % 1440) + 1440) % 1440;
+  queueClockHour = Math.floor(total / 60);
+  queueClockMinute = total % 60;
+  renderQueueWhen();
+}
+
+/** 切换什么时候发；切到「定个时刻」时第一次给个默认钟点。 */
+function setQueueWhen(value) {
+  const known = ['now', '5', '30', '60', '180', 'custom'];
+  queueWhen = known.includes(String(value)) ? String(value) : 'now';
+  if (queueWhen === 'custom' && !queueClockSeeded) {
+    resetQueueClock();
+    queueClockSeeded = true;
   }
-  // 多出来一行要地方：只停在排队这页时才量，别把其他页的面板高度带歪。
-  if (toolsSubView === 'queue') void setPanelHeight(later ? QUEUE_PANEL_HEIGHT + 36 : QUEUE_PANEL_HEIGHT);
+  renderQueueWhen();
+  void setQueueHeight();
+}
+
+async function setQueueHeight() {
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  await setPanelHeight(measureToolsPageHeight());
+}
+
+/** 把选中的档位铺到界面上：胶囊高亮 + 「定个时刻」展开时的那一排。 */
+function renderQueueWhen() {
+  const custom = queueWhen === 'custom';
+  for (const btn of queueWhenButtons) {
+    const on = btn.dataset.when === queueWhen;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  if (queueClock) queueClock.hidden = !custom;
+  if (!custom) {
+    queueScheduledAt = queueWhenStamp();
+    if (queueWhenNote) queueWhenNote.textContent = '';
+    return;
+  }
+  queueScheduledAt = queueClockStamp();
+  if (queueHourValue) queueHourValue.textContent = String(queueClockHour).padStart(2, '0');
+  if (queueMinuteValue) queueMinuteValue.textContent = String(queueClockMinute).padStart(2, '0');
+  queueDayToday?.classList.toggle('on', queueClockDay === 'today');
+  queueDayToday?.setAttribute('aria-pressed', String(queueClockDay === 'today'));
+  queueDayTomorrow?.classList.toggle('on', queueClockDay === 'tomorrow');
+  queueDayTomorrow?.setAttribute('aria-pressed', String(queueClockDay === 'tomorrow'));
+  if (queueWhenNote) {
+    queueWhenNote.textContent = queueScheduledAt <= Date.now() + 5_000
+      ? `今天这个点已经过了，发的时候按明天 ${String(queueClockHour).padStart(2, '0')}:${String(queueClockMinute).padStart(2, '0')} 算`
+      : `${describeQueueStamp(queueScheduledAt)} 发`;
+  }
 }
 
 function setQueueStatus(text, tone = '') {
@@ -1001,8 +1049,10 @@ async function sendQueuePlan() {
   queueBusy = true;
   if (queueSendButton) queueSendButton.disabled = true;
   try {
-    const at = queueWhenMode === 'later' ? queueTimeToStamp(queueTimeInput?.value) : 0;
-    if (queueWhenMode === 'later' && !at) {
+    let at = queueWhen === 'now' ? 0 : queueWhenStamp();
+    // 定了个已经过去的点：不拦，按明天这个点算；回执里会写「明天 X 发」，不是默默改。
+    if (queueWhen === 'custom' && at <= Date.now() + 5_000) at = queueClockStamp('tomorrow');
+    if (queueWhen !== 'now' && !at) {
       setQueueStatus('先选个时间。', 'warn');
       return;
     }
@@ -1111,7 +1161,9 @@ async function showToolsView(sub = 'grid') {
   if (inQueue) {
     renderQueueRounds();
     renderQueueWhen();
-    await setPanelHeight(QUEUE_PANEL_HEIGHT);
+    // 等一帧再量：刚切进来时 hidden 刚拿掉，布局还没算完。
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    await setPanelHeight(measureToolsPageHeight());
     await refreshQueueState();
     startQueuePolling();
     return;
@@ -1329,10 +1381,15 @@ queueSendButton?.addEventListener('click', () => void sendQueuePlan());
 queueStopButton?.addEventListener('click', () => void stopQueuePlan());
 queueRoundsDown?.addEventListener('click', () => stepQueueRounds(-1));
 queueRoundsUp?.addEventListener('click', () => stepQueueRounds(1));
-queueWhenNow?.addEventListener('click', () => { queueWhenMode = 'now'; renderQueueWhen(); });
-queueWhenLater?.addEventListener('click', () => { queueWhenMode = 'later'; renderQueueWhen(); });
-queueTimeInput?.addEventListener('input', () => renderQueueWhen());
-queueTimeInput?.addEventListener('change', () => renderQueueWhen());
+for (const btn of queueWhenButtons) {
+  btn.addEventListener('click', () => setQueueWhen(btn.dataset.when));
+}
+queueDayToday?.addEventListener('click', () => { queueClockDay = 'today'; renderQueueWhen(); });
+queueDayTomorrow?.addEventListener('click', () => { queueClockDay = 'tomorrow'; renderQueueWhen(); });
+queueHourUp?.addEventListener('click', () => stepQueueClock(1, 0));
+queueHourDown?.addEventListener('click', () => stepQueueClock(-1, 0));
+queueMinuteUp?.addEventListener('click', () => stepQueueClock(0, 5));
+queueMinuteDown?.addEventListener('click', () => stepQueueClock(0, -5));
 queueInput?.addEventListener('input', () => renderQueueSendLabel());
 refreshVoiceButton.addEventListener('click', () => void loadVoiceReplies({ force: true }));
 readerBackButton.addEventListener('click', () => {

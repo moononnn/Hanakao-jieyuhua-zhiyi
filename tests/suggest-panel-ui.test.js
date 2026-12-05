@@ -203,6 +203,27 @@ test("小工具页的「排队发送」：跟球上那个弹窗同一套控件�
   assert.match(css, /\.queue-view\[hidden\]\s*\{\s*display:\s*none/);
 });
 
+test("排队定时：相对时长打头，「定个时刻」自己画，不用原生时间面板", async () => {
+  const html = await read("ui/suggest-panel.html");
+  const script = await read("ui/assets/suggest-panel.js");
+  // 作者定的口径（2026-12-05）：多数时候是「过几分钟再说」，所以相对档在前。
+  assert.match(html, /data-when="now"[^>]*>马上/);
+  assert.match(html, /data-when="5"/);
+  assert.match(html, /data-when="30"/);
+  assert.match(html, /data-when="60"/);
+  assert.match(html, /data-when="180"/);
+  assert.match(html, /data-when="custom"[^>]*>定个时刻/);
+  // 精确到点用自己画的步进器，原生 <input type="time"> 的钟面样式改不动。
+  assert.doesNotMatch(html, /type="time"/);
+  assert.match(html, /id="queue-clock"/);
+  assert.match(html, /id="queue-hour-up"/);
+  assert.match(html, /id="queue-minute-up"/);
+  assert.match(script, /function queueWhenStamp/);
+  assert.match(script, /function queueClockStamp/);
+  // 定了个已经过去的点：按明天算，并且在回执里说清楚，不默默顺延。
+  assert.match(script, /at <= Date\.now\(\) \+ 5_000\) at = queueClockStamp\('tomorrow'\)/);
+});
+
 test("排队发完不清稿，稿子改了按钮变「重新排队」", async () => {
   const script = await read("ui/assets/suggest-panel.js");
   // 实机（2026-10-23）：发完就把输入框抹了，想改一个字重排得从头再写。
