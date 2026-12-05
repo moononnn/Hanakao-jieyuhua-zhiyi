@@ -825,7 +825,19 @@
           <button id="queue-rounds-up" class="queue-step" type="button" aria-label="多排一轮">＋</button>
         </div>
 
-        <p class="queue-hint">你开口就停，最多 50 轮。</p>
+        <div class="queue-when">
+          <span class="queue-when-label">什么时候发</span>
+          <div class="queue-when-modes" role="group" aria-label="什么时候发">
+            <button id="queue-when-now" class="queue-when-btn on" type="button" aria-pressed="true">现在就发</button>
+            <button id="queue-when-later" class="queue-when-btn" type="button" aria-pressed="false">定个时间</button>
+          </div>
+          <div id="queue-time-wrap" class="queue-time-wrap" hidden>
+            <input id="queue-time" class="queue-time" type="time" step="60" aria-label="几点发">
+            <span id="queue-time-hint" class="queue-time-hint" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <p class="queue-hint">你开口就停，最多 50 轮；定了时间就到点再发第一句。</p>
 
         <div id="queue-status-row" class="queue-status-row" hidden>
           <p id="queue-status" class="queue-status" role="status" aria-live="polite"></p>

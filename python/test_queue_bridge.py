@@ -22,6 +22,7 @@ class QueueBridgeTests(unittest.TestCase):
             "text": "第一句\n第二句",
             "rounds": 3,
             "sessionId": "sess_abc",
+            "at": 1_800_000_000_000,
         })
         self.assertEqual(status, 200)
         self.assertEqual(created["seq"], 1)
@@ -31,7 +32,17 @@ class QueueBridgeTests(unittest.TestCase):
         self.assertEqual(request["text"], "第一句\n第二句")
         self.assertEqual(request["rounds"], 3)
         self.assertEqual(request["sessionId"], "sess_abc")
+        self.assertEqual(request["at"], 1_800_000_000_000)
         self.assertEqual(request["seq"], 1)
+
+    def test_queue_request_without_at_means_send_now(self):
+        self.bridge._post("/queue/request", {"kind": "queue", "text": "一句"})
+        _, state = self.bridge._get("/queue/state", {})
+        self.assertEqual(state["request"]["at"], 0)
+        # 填了看不懂的东西也不报错，按「现在就发」算；时间合不合法留给 App 校。
+        self.bridge._post("/queue/request", {"kind": "queue", "text": "一句", "at": "明早"})
+        _, state = self.bridge._get("/queue/state", {})
+        self.assertEqual(state["request"]["at"], 0)
 
     def test_queue_request_rejects_unknown_kind(self):
         status, body = self.bridge._post("/queue/request", {"kind": "wat", "text": "x"})

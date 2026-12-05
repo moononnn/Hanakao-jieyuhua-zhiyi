@@ -817,6 +817,11 @@ class AppBallBridge:
                     rounds = int(body.get("rounds") or 1)
                 except (TypeError, ValueError):
                     rounds = 1
+                try:
+                    # 定时发送的时间（毫秒时间戳，0 = 现在就发）；具体合不合法由 App 校。
+                    at = int(body.get("at") or 0)
+                except (TypeError, ValueError):
+                    at = 0
                 self._queue["requestSeq"] = int(self._queue["requestSeq"]) + 1
                 self._queue["request"] = {
                     "kind": kind,
@@ -825,6 +830,7 @@ class AppBallBridge:
                     "sessionId": str(body.get("sessionId") or ""),
                     "agentName": str(body.get("agentName") or ""),
                     "title": str(body.get("title") or ""),
+                    "at": max(0, at),
                     "seq": self._queue["requestSeq"],
                 }
                 return 200, {"ok": True, "seq": self._queue["requestSeq"]}

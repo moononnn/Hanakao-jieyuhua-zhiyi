@@ -41,13 +41,14 @@ import urllib.parse
 
 from app_bridge import AppBallBridge, shutdown_after_parent_ack
 
-from PyQt6.QtCore import Qt, QTimer, QPoint, QPointF, QBuffer, QByteArray, QUrl, QIODevice, pyqtSignal, QPropertyAnimation, QEvent
+from PyQt6.QtCore import Qt, QTimer, QPoint, QPointF, QBuffer, QByteArray, QUrl, QIODevice, QTime, pyqtSignal, QPropertyAnimation, QEvent
 from PyQt6.QtGui import (
     QPixmap, QPainter, QColor, QFontMetrics, QCursor, QPalette,
 )
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QPushButton, QLabel, QFrame, QLineEdit, QPlainTextEdit, QScrollArea, QCheckBox,
+    QTimeEdit, QAbstractSpinBox,
     QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy, QLayout,
 )
 
@@ -8856,7 +8857,7 @@ def queue_receipt_matches(state, my_seq=0, baseline=0, baseline_known=True):
     return None
 
 
-def bridge_queue_call(kind, text, rounds, session_id, timeout_s=25, cancelled=None):
+def bridge_queue_call(kind, text, rounds, session_id, timeout_s=25, cancelled=None, at=0):
     """球 → 桥的排队请求：发一次，再等 App 的回包。
 
     回包认两样（见 queue_receipt_matches）：App 回声带的那次请求号，以及状态序号涨没涨。
@@ -8881,6 +8882,7 @@ def bridge_queue_call(kind, text, rounds, session_id, timeout_s=25, cancelled=No
             "text": text or "",
             "rounds": int(rounds or 1),
             "sessionId": session_id or "",
+            "at": int(at or 0),
         }, timeout=6)
         my_seq = int((posted or {}).get("seq") or 0)
     except Exception:
@@ -9920,6 +9922,8 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self._request_seq = 0
         self._target_seq = 0
         self._rounds = 1
+        # 定时："now" 或 "later"。定的是整份话单什么时候开口，后面每轮还是排队那套。
+        self._when_mode = "now"
         # 稿子留到下一次用：发出去不清，改了字才能「重新排队」。
         self._last_sent_text = ""     # 上一次真的排出去的那份文案
         self._pending_text = ""        # 正在排的那份（回包回来才知道成不成）
@@ -10037,7 +10041,42 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         rounds_row.addStretch(1)
         root.addLayout(rounds_row)
 
-        self.lbl_hint = QLabel("你开口就停，最多 50 轮。")
+        # 什么时候发：现在就发 / 定个时间（到点才开口）。
+        when_row = QHBoxLayout()
+        when_row.setSpacing(6)
+        self.lbl_when_title = QLabel("什么时候发")
+        self.lbl_when_title.setObjectName("qpRoundsLabel")
+        when_row.addWidget(self.lbl_when_title)
+        self.btn_when_now = QPushButton("现在就发")
+        self.btn_when_now.setObjectName("qpWhenBtn")
+        self.btn_when_now.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_when_now.setToolTip("排上就发；ta 还在回话就等这轮说完")
+        self.btn_when_now.clicked.connect(lambda: self._set_when_mode("now"))
+        when_row.addWidget(self.btn_when_now)
+        self.btn_when_later = QPushButton("定个时间")
+        self.btn_when_later.setObjectName("qpWhenBtn")
+        self.btn_when_later.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_when_later.setToolTip("到点才发第一句；过了这个点算明天")
+        self.btn_when_later.clicked.connect(lambda: self._set_when_mode("later"))
+        when_row.addWidget(self.btn_when_later)
+        self.time_edit = QTimeEdit()
+        self.time_edit.setObjectName("qpTime")
+        self.time_edit.setDisplayFormat("HH:mm")
+        self.time_edit.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.time_edit.setFixedWidth(62)
+        self.time_edit.timeChanged.connect(lambda _t: self._render_when())
+        when_row.addWidget(self.time_edit)
+        when_row.addStretch(1)
+        root.addLayout(when_row)
+
+        # 定时说明单独一行：一行里塞不下就挤成两行，不如让它自己占一行。
+        self.lbl_when_hint = QLabel("")
+        self.lbl_when_hint.setObjectName("qpWhenHint")
+        self.lbl_when_hint.setWordWrap(True)
+        self.lbl_when_hint.setVisible(False)
+        root.addWidget(self.lbl_when_hint)
+
+        self.lbl_hint = QLabel("你开口就停，最多 50 轮；定了时间就到点再发第一句。")
         self.lbl_hint.setObjectName("qpHint")
         self.lbl_hint.setWordWrap(True)
         root.addWidget(self.lbl_hint)
@@ -10179,6 +10218,57 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.btn_round_minus.setEnabled(self._rounds > 1)
         self.btn_round_plus.setEnabled(self._rounds < 50)
 
+    # ── 什么时候发 ──
+    def _set_when_mode(self, mode):
+        self._when_mode = "later" if mode == "later" else "now"
+        self._render_when()
+
+    def _next_whole_hour(self):
+        """切到「定个时间」时给个不尴尬的默认值：下一个整点。"""
+        nxt = (datetime.datetime.now() + datetime.timedelta(hours=1)).replace(
+            minute=0, second=0, microsecond=0
+        )
+        return QTime(nxt.hour, 0)
+
+    def _queue_stamp_from_time(self):
+        """「时:分」换成毫秒时间戳；已过的点算明天。"""
+        t = self.time_edit.time()
+        if not t.isValid():
+            return 0
+        now = datetime.datetime.now()
+        at = now.replace(hour=t.hour(), minute=t.minute(), second=0, microsecond=0)
+        if at <= now + datetime.timedelta(seconds=30):
+            at += datetime.timedelta(days=1)
+        return int(at.timestamp() * 1000)
+
+    def _describe_stamp(self, at_ms):
+        at = datetime.datetime.fromtimestamp(int(at_ms) / 1000)
+        today = datetime.date.today()
+        if at.date() == today:
+            return f"今天 {at:%H:%M}"
+        if at.date() == today + datetime.timedelta(days=1):
+            return f"明天 {at:%H:%M}"
+        return f"{at.month} 月 {at.day} 日 {at:%H:%M}"
+
+    def _render_when(self):
+        if not hasattr(self, "btn_when_now"):
+            return
+        later = self._when_mode == "later"
+        if later and not self.time_edit.time().isValid():
+            self.time_edit.setTime(self._next_whole_hour())
+        for btn, on in ((self.btn_when_now, not later), (self.btn_when_later, later)):
+            btn.setProperty("on", "true" if on else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        self.time_edit.setVisible(later)
+        if later:
+            at = self._queue_stamp_from_time()
+            self.lbl_when_hint.setText(f"{self._describe_stamp(at)} 发" if at else "选个时间")
+        else:
+            self.lbl_when_hint.setText("")
+        self.lbl_when_hint.setVisible(later)
+        self._resize_after_target_change()
+
     # ── 排进去 ──
     def _render_send_label(self):
         """稿子跟上次排出去的不一样，且现在还有一份在跑：这一下是重排，不是再排一份。"""
@@ -10198,6 +10288,12 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         if len(text) > 2000:
             self._set_status("太长了，精简一点再排", ok=False)
             return
+        at_ms = 0
+        if self._when_mode == "later":
+            at_ms = self._queue_stamp_from_time()
+            if not at_ms:
+                self._set_status("先选个时间", ok=False)
+                return
         self._sending = True
         self._pending_text = text
         self.btn_send.setEnabled(False)
@@ -10211,7 +10307,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         def worker():
             result = bridge_queue_call(
                 "queue", text, rounds, session_id, timeout_s=25,
-                cancelled=lambda: self._closed,
+                cancelled=lambda: self._closed, at=at_ms,
             )
             payload = {"ok": False, "error": "知意那边没回话，再点一次试试", "seq": request_seq}
             if isinstance(result, dict):
@@ -10243,8 +10339,8 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             self._queue_active = True
             self._render_send_label()
             self._set_status(payload.get("message") or "已排进队列，等 ta 说完就发", ok=True)
-            # 多轮时不自动关窗：留着能随时看到排到第几轮，也能随手停。
-            if int(payload.get("total") or 1) > 1:
+            # 多轮、或者定了时间：留着窗能随时看到排到第几轮 / 几点发，也能随手停。
+            if int(payload.get("scheduledAt") or 0) or int(payload.get("total") or 1) > 1:
                 self.btn_stop.setVisible(True)
             else:
                 QTimer.singleShot(600, self._close_and_clear)
@@ -10288,6 +10384,16 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         if state.get("active"):
             self.btn_stop.setVisible(True)
 
+    def _apply_last_pushed_queue_state(self):
+        """打开弹窗时把球手里最后一份话单状态铺上去（App 不一定会马上再推一遍）。"""
+        bridge = getattr(getattr(self, "ball", None), "_bridge", None)
+        queue = getattr(bridge, "_queue", None) if bridge is not None else None
+        if not isinstance(queue, dict):
+            return
+        state = queue.get("state")
+        if isinstance(state, dict) and state.get("active"):
+            self.apply_queue_state(state)
+
     def _close_and_clear(self):
         if self._closed:
             return
@@ -10304,6 +10410,12 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         self.lbl_rounds.setText("1")
         self.btn_round_minus.setEnabled(False)
         self.btn_round_plus.setEnabled(True)
+        # 每次打开都从「现在就发」开始，不让上一次的定时跟着下一次排进去。
+        self._when_mode = "now"
+        self._render_when()
+        # 盖着面板时 App 推过来的话单状态看不到：打开这一下把球手里的最后一份铺上去，
+        # 不然刚定的那份要等它下一次推才显示。
+        self._apply_last_pushed_queue_state()
         self.btn_stop.hide()
         self.btn_stop.setEnabled(True)
         self.btn_send.setEnabled(True)
@@ -10499,6 +10611,23 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             QPushButton#qpRoundStep:disabled {{ color: {c['sub']}; border-color: {c['border']}; }}
             QLabel#qpRoundValue {{ color: {c['ink']}; font-size: 12px; font-weight: 600; }}
             QLabel#qpRoundUnit {{ color: {c['sub']}; font-size: 11px; }}
+            QPushButton#qpWhenBtn {{
+                color: {c['sub']}; background: {c['surface']};
+                border: 1px solid {c['border']}; border-radius: 99px;
+                font-size: 11px; padding: 3px 11px; min-height: 20px;
+            }}
+            QPushButton#qpWhenBtn:hover {{ border-color: {c['accent']}; }}
+            QPushButton#qpWhenBtn[on="true"] {{
+                color: {c['accent_deep']}; background: {c['surface_alt']};
+                border-color: {c['accent']}; font-weight: 600;
+            }}
+            QTimeEdit#qpTime {{
+                color: {c['ink']}; background: {c['surface']};
+                border: 1px solid {c['border']}; border-radius: 8px;
+                padding: 2px 6px; font-size: 11px; min-height: 20px;
+            }}
+            QTimeEdit#qpTime:focus {{ border-color: {c['accent']}; }}
+            QLabel#qpWhenHint {{ color: {c['accent_deep']}; font-size: 10px; }}
             QPushButton#qpStopBtn {{
                 color: {c['pink']}; background: transparent;
                 border: 1px solid {c['border']}; border-radius: 8px;

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   buildQueueItems,
   describeQueuePlan,
+  describeQueueWhen,
   normalizeQueueRounds,
   planTotalRounds,
   QUEUE_MAX_ROUNDS,
@@ -142,6 +143,41 @@ test("没有会话编号就不给建单", () => {
 test("总轮数是每句次数之和", () => {
   assert.equal(planTotalRounds([{ repeat: 2 }, { repeat: 3 }]), 5);
   assert.equal(planTotalRounds([]), 0);
+});
+
+// ── 定时发送 ──
+// 定时只管「第一句什么时候开口」；到点之前一句都不发，到点后照原来的节奏走。
+test("定时话单：没到点不算到点，到点后才轮到它", () => {
+  const now = Date.now();
+  const registry = new QueuePlanRegistry({ now: () => now });
+  const built = buildQueueItems("早点睡");
+  const at = now + 30 * 60 * 1000;
+  const started = registry.start({ sessionId: "s1", items: built.items, scheduledAt: at });
+  assert.equal(started.state.scheduledAt, at);
+  assert.equal(registry.isDue("s1"), false, "还没到点，不该发");
+  assert.match(describeQueuePlan(registry.get("s1")), /^定时 .+ 发$/, "没到点时状态条说的是几点发");
+  assert.equal(registry.peekText("s1"), "早点睡", "下一句还等着，只是不发");
+  registry.clearSchedule("s1");
+  assert.equal(registry.isDue("s1"), true);
+  assert.equal(describeQueuePlan(registry.get("s1")), "排队中 第 1/1 轮", "发了之后回到排队文案");
+});
+
+test("定时时间已经过去就不算定时，否则话单会永久卡住", () => {
+  const now = Date.now();
+  const registry = new QueuePlanRegistry({ now: () => now });
+  const built = buildQueueItems("一句");
+  const started = registry.start({ sessionId: "s1", items: built.items, scheduledAt: now - 1_000 });
+  assert.equal(started.state.scheduledAt, 0);
+  assert.equal(registry.isDue("s1"), true);
+});
+
+test("定时那一刻说成人话：今天的点不写日期，明天的带「明天」", () => {
+  const base = new Date();
+  base.setHours(9, 0, 0, 0);
+  const today = base.getTime();
+  assert.equal(describeQueueWhen(today + 3 * 3600_000, today), "12:00");
+  assert.equal(describeQueueWhen(today + 27 * 3600_000, today), "明天 12:00");
+  assert.equal(describeQueueWhen(0), "");
 });
 
 // 两套编号（sess_xxx / 文件名式 UUID）在钩子、事件、球桥三处不总一致。

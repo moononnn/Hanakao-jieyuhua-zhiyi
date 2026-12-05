@@ -1378,6 +1378,70 @@ test("排队一开始就在输入框上方挂提示条，写清轮次与文案",
   );
 });
 
+test("定了时间就先等着：不发第一句，提示条说的是几点发", async () => {
+  const mock = createContext({
+    sessionList: [
+      { path: "D:/hana/agents/hanako/sessions/a.jsonl", sessionId: "sess_this", agentId: "hanako", modified: 10 },
+    ],
+  });
+  await registeredTool(mock);
+  const at = Date.now() + 40 * 60 * 1000;
+  const started = await mock.route("POST", "/queue-plan/start")({
+    req: { json: async () => ({ sessionId: "sess_this", text: "早点睡", at }) },
+    json: (data, status) => ({ data, status }),
+  });
+  assert.equal(started.data.ok, true, started.data.error);
+  assert.equal(started.data.scheduledAt, at);
+  assert.equal(started.data.done, 0, "定时的话单一句都不该发出去");
+  assert.match(started.data.message, /^定了 .+ 发$/);
+  assert.equal(mock.sendCalls.length, 0, "到点之前不许往对话里发东西");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const banner = mock.inputBannerCalls.filter((item) => item.kind === "set").pop();
+  assert.ok(banner, "定时中也该挂一条提示，让人知道这事还在等着");
+  assert.match(banner.text, /定时 .+ 发/);
+  // 收尾：停掉，别把定时器留在测试进程里。
+  await mock.route("POST", "/queue-plan/stop")({
+    req: { json: async () => ({ sessionId: "sess_this" }) },
+    json: (data, status) => ({ data, status }),
+  });
+});
+
+test("定了个已经过去的时间：当场退回，不静默改成现在就发", async () => {
+  const mock = createContext({
+    sessionList: [
+      { path: "D:/hana/agents/hanako/sessions/a.jsonl", sessionId: "sess_this", agentId: "hanako", modified: 10 },
+    ],
+  });
+  await registeredTool(mock);
+  const started = await mock.route("POST", "/queue-plan/start")({
+    req: { json: async () => ({ sessionId: "sess_this", text: "早点睡", at: Date.now() - 10 * 60 * 1000 }) },
+    json: (data, status) => ({ data, status }),
+  });
+  assert.equal(started.data.ok, false);
+  assert.match(started.data.error, /过去了/);
+  assert.equal(mock.sendCalls.length, 0);
+});
+
+// 定时的核心：到点那一发靠自己的定时器推，不等轮末信号（没开口之前根本没有轮）。
+test("到了点自己把第一句送出去，不用等任何信号", async () => {
+  const mock = createContext({
+    sessionList: [
+      { path: "D:/hana/agents/hanako/sessions/a.jsonl", sessionId: "sess_this", agentId: "hanako", modified: 10 },
+    ],
+  });
+  await registeredTool(mock);
+  const started = await mock.route("POST", "/queue-plan/start")({
+    req: { json: async () => ({ sessionId: "sess_this", text: "到点了", at: Date.now() + 600 }) },
+    json: (data, status) => ({ data, status }),
+  });
+  assert.equal(started.data.ok, true, started.data.error);
+  assert.equal(mock.sendCalls.length, 0, "刚定上时一句都不该发");
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  assert.ok(mock.sendCalls.length >= 1, "到点后应该自己把第一句送出去");
+  const state = await mock.route("GET", "/queue-plan/state")({ json: (data, status) => ({ data, status }) });
+  assert.equal(Number(state.data.scheduledAt || 0), 0, "开过口之后就不该再挂定时标签");
+});
+
 test("queued send goes through session:send with followUp, no local queue state", async () => {
   const mock = createContext({
     sessionList: [

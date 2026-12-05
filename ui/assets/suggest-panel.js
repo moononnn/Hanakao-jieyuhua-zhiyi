@@ -49,6 +49,11 @@ const queueStatus = document.getElementById('queue-status');
 const queueStopButton = document.getElementById('queue-stop');
 const queueCancelButton = document.getElementById('queue-cancel');
 const queueSendButton = document.getElementById('queue-send');
+const queueWhenNow = document.getElementById('queue-when-now');
+const queueWhenLater = document.getElementById('queue-when-later');
+const queueTimeWrap = document.getElementById('queue-time-wrap');
+const queueTimeInput = document.getElementById('queue-time');
+const queueTimeHint = document.getElementById('queue-time-hint');
 const polishPage = document.getElementById('polish-page');
 const polishInput = document.getElementById('polish-input');
 const polishResult = document.getElementById('polish-result');
@@ -126,8 +131,9 @@ const VOICE_READER_PANEL_HEIGHT = 560;
 const POLISH_PANEL_HEIGHT = 420;
 const POLISH_PANEL_HEIGHT_WITH_RESULT = 550;
 const TOOLS_PANEL_HEIGHT = 300;
-// 排队那层比格子高：输入框、轮数行、提示、状态、按钮都要摆下。
-const QUEUE_PANEL_HEIGHT = 420;
+// 排队那层比格子高：输入框、轮数行、什么时候发、提示、状态、按钮都要摆下；
+// 切到「定个时间」会再展开一行，那一行的高度在 renderQueueWhen 里补。
+const QUEUE_PANEL_HEIGHT = 456;
 // 面板高度上限。
 //
 // 2026-10-28 实测：小工具那页含页签真实需要 561px，而当时上限是 560——
@@ -156,6 +162,9 @@ let queuePollSeq = 0;
 // 按钮要变成「重新排队」，否则改了字再按同一个按钮，人以为生效了其实没有。
 let queueLastSent = '';
 let queueActive = false;
+// 定时：'now' 或 'later'。定的是整份话单什么时候开口，后面每轮还是按排队那套走。
+let queueWhenMode = 'now';
+let queueScheduledAt = 0;
 // 理顺这一页的状态：最初那版原话是安全锚点，上一版结果是「迭代」的依据。
 // 两者都只活在这一页里，换会话就清掉。
 let polishSource = '';
@@ -211,6 +220,8 @@ function syncPanelContext(context) {
     if (queueInput) queueInput.value = '';
     queueLastSent = '';
     queueActive = false;
+    queueWhenMode = 'now';
+    renderQueueWhen();
     renderQueueSendLabel();
     setQueueStatus('');
     if (queueStopButton) queueStopButton.hidden = true;
@@ -852,6 +863,61 @@ function stepQueueRounds(delta) {
   renderQueueRounds();
 }
 
+/** 下一个整点：切到「定个时间」时给个不尴尬的默认值。 */
+function nextWholeHour() {
+  const d = new Date();
+  d.setMinutes(0, 0, 0);
+  d.setHours(d.getHours() + 1);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** 「时:分」换成时间戳。已过的点算明天（用户写了个早上的时间，意思就是明早）。 */
+function queueTimeToStamp(value) {
+  const text = String(value || '').trim();
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (!match) return 0;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh > 23 || mm > 59) return 0;
+  const now = new Date();
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+  if (at.getTime() <= Date.now() + 30_000) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
+
+/** 定时那一刻说成人话：今天 20:30 / 明天 08:00。 */
+function describeQueueStamp(at) {
+  const d = new Date(Number(at) || 0);
+  const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const dayStart = (value) => { const x = new Date(value); x.setHours(0, 0, 0, 0); return x.getTime(); };
+  const days = Math.round((dayStart(at) - dayStart(Date.now())) / 86_400_000);
+  if (days <= 0) return `今天 ${clock}`;
+  if (days === 1) return `明天 ${clock}`;
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${clock}`;
+}
+
+/** 定时那一行的三种状态：现在就发 / 定个时间（未选）/ 定个时间（已选）。 */
+function renderQueueWhen() {
+  const later = queueWhenMode === 'later';
+  queueWhenNow?.classList.toggle('on', !later);
+  queueWhenNow?.setAttribute('aria-pressed', String(!later));
+  queueWhenLater?.classList.toggle('on', later);
+  queueWhenLater?.setAttribute('aria-pressed', String(later));
+  if (queueTimeWrap) queueTimeWrap.hidden = !later;
+  if (!later) {
+    queueScheduledAt = 0;
+    if (queueTimeHint) queueTimeHint.textContent = '';
+  } else {
+    if (queueTimeInput && !queueTimeInput.value) queueTimeInput.value = nextWholeHour();
+    queueScheduledAt = queueTimeToStamp(queueTimeInput?.value);
+    if (queueTimeHint) {
+      queueTimeHint.textContent = queueScheduledAt ? `${describeQueueStamp(queueScheduledAt)} 发` : '选个时间';
+    }
+  }
+  // 多出来一行要地方：只停在排队这页时才量，别把其他页的面板高度带歪。
+  if (toolsSubView === 'queue') void setPanelHeight(later ? QUEUE_PANEL_HEIGHT + 36 : QUEUE_PANEL_HEIGHT);
+}
+
 function setQueueStatus(text, tone = '') {
   if (queueStatus) {
     queueStatus.textContent = String(text || '');
@@ -935,10 +1001,15 @@ async function sendQueuePlan() {
   queueBusy = true;
   if (queueSendButton) queueSendButton.disabled = true;
   try {
+    const at = queueWhenMode === 'later' ? queueTimeToStamp(queueTimeInput?.value) : 0;
+    if (queueWhenMode === 'later' && !at) {
+      setQueueStatus('先选个时间。', 'warn');
+      return;
+    }
     const response = await hana.api.fetch('/queue-plan/start', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId, text, rounds: queueRounds }),
+      body: JSON.stringify({ sessionId, text, rounds: queueRounds, at: at || undefined }),
     });
     const payload = await response.json();
     if (!response.ok || payload?.ok !== true) {
@@ -1039,6 +1110,7 @@ async function showToolsView(sub = 'grid') {
   }
   if (inQueue) {
     renderQueueRounds();
+    renderQueueWhen();
     await setPanelHeight(QUEUE_PANEL_HEIGHT);
     await refreshQueueState();
     startQueuePolling();
@@ -1257,6 +1329,10 @@ queueSendButton?.addEventListener('click', () => void sendQueuePlan());
 queueStopButton?.addEventListener('click', () => void stopQueuePlan());
 queueRoundsDown?.addEventListener('click', () => stepQueueRounds(-1));
 queueRoundsUp?.addEventListener('click', () => stepQueueRounds(1));
+queueWhenNow?.addEventListener('click', () => { queueWhenMode = 'now'; renderQueueWhen(); });
+queueWhenLater?.addEventListener('click', () => { queueWhenMode = 'later'; renderQueueWhen(); });
+queueTimeInput?.addEventListener('input', () => renderQueueWhen());
+queueTimeInput?.addEventListener('change', () => renderQueueWhen());
 queueInput?.addEventListener('input', () => renderQueueSendLabel());
 refreshVoiceButton.addEventListener('click', () => void loadVoiceReplies({ force: true }));
 readerBackButton.addEventListener('click', () => {

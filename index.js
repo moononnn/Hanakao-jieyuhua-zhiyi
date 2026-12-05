@@ -19,7 +19,7 @@ import { createActivityLedger } from "./lib/activity-ledger.js";
 import { sampleIdleSnapshot, summarizeSnapshot } from "./lib/idle-watch.js";
 import { ContinueLoopRegistry, describeLoop, planManualResume, shouldJudgeLoop } from "./lib/continue-loop.js";
 // 排队话单：球上写一句或一串话，等 ta 这一轮说完就送进去；一串话一轮一条往下推。
-import { QueuePlanRegistry, buildQueueItems, describeQueuePlan, normalizeQueueRounds } from "./lib/queue-plan.js";
+import { QueuePlanRegistry, buildQueueItems, describeQueuePlan, describeQueueWhen, normalizeQueueRounds, QUEUE_MAX_DELAY_MS } from "./lib/queue-plan.js";
 import {
   hasSummaryBlock,
   hasToolCalls,
@@ -1176,6 +1176,13 @@ activeFusionServiceDispose = disposeFusionService;
   // 送失败几次（按会话）；以及明确没送出去时排的重试定时器。
   const queueSendFailures = new Map();
   const queueRetryTimers = new Map();
+  // 定时话单：到点那一下必须有东西来推。轮末信号在没发第一句之前根本不会来，
+  // 球没开时心跳也不跑，所以定时单独挂一个 setTimeout。
+  const queueScheduleTimers = new Map();
+  // 定时中的话单存一份到 runtime-state：Hana 重载、重启后还没到点的那些接着等。
+  const QUEUE_SCHEDULE_KEY = "queueScheduledPlans";
+  // 错过了这个窗口就不再补发：用户设的是「几点发」，过了两小时才补一句只会吓人。
+  const QUEUE_SCHEDULE_GRACE_MS = 2 * 60 * 60 * 1000;
   // 当前这份话单属于桥上的第几次请求：推给球的状态里带着它，
   // 球据此认「这份回包是我的」，不会把别的推送当成回执。
   let queueStateRequestSeq = 0;
@@ -1219,6 +1226,12 @@ activeFusionServiceDispose = disposeFusionService;
       .join(" / ");
     const done = Number(plan?.done || 0);
     const total = Number(plan?.total || 0);
+    // 定时还没到点：这时候讲「已发 0/3 轮」看不出在等什么，直接说几点发。
+    const at = Number(plan?.scheduledAt || 0);
+    if (at && at > Date.now()) {
+      const when = `定时 ${describeQueueWhen(at)} 发`;
+      return preview ? `${when} · ${preview.length > 80 ? `${preview.slice(0, 80)}…` : preview}` : when;
+    }
     // 说「已发几句 / 共几轮」，不说「第几轮」：说第几轮时，发完第一句还是第 1 轮，
     // 看着像一句都没发出去（实机反馈）。已发数每送一句就动一下，进度才看得见。
     const head = total ? `排队中 已发 ${Math.min(done, total)}/${total} 轮` : "排队中";
@@ -1561,10 +1574,128 @@ activeFusionServiceDispose = disposeFusionService;
     return true;
   }
 
+  /**
+   * 定时时间收成毫秒时间戳。
+   * 过去的、看不懂的一律报错回去，不静默改成「现在就发」——用户明明选了时间，
+   * 结果当场发出去，比报错难受得多。
+   */
+  function normalizeQueueScheduleAt(raw) {
+    if (raw === undefined || raw === null || raw === "") return { ok: true, at: 0 };
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) return { ok: false, error: "没看懂定的时间。" };
+    const now = Date.now();
+    if (value < now - 60_000) return { ok: false, error: "定的时候已经过去了，改一个吧。" };
+    if (value > now + QUEUE_MAX_DELAY_MS) return { ok: false, error: "太远了，最多排到七天以后。" };
+    return { ok: true, at: Math.floor(value) };
+  }
+
+  function clearQueueScheduleTimer(sessionId) {
+    const id = String(sessionId || "");
+    const timer = queueScheduleTimers.get(id);
+    if (!timer) return;
+    clearTimeout(timer);
+    queueScheduleTimers.delete(id);
+  }
+
+  /** 到点那一刻把第一句推出去。球开没开、有没有轮末信号都与它无关。 */
+  function scheduleQueueFire(state) {
+    const id = String(state?.sessionId || "");
+    const at = Number(state?.scheduledAt) || 0;
+    if (!id || !at) return;
+    clearQueueScheduleTimer(id);
+    const timer = setTimeout(() => {
+      queueScheduleTimers.delete(id);
+      void pumpQueue(id, { source: "schedule" });
+    }, Math.max(0, at - Date.now()));
+    timer.unref?.();
+    queueScheduleTimers.set(id, timer);
+  }
+
+  /** 已经不在跑的话单，别让它的定时器留在表里空转。 */
+  function pruneQueueScheduleTimers() {
+    for (const id of [...queueScheduleTimers.keys()]) {
+      const plan = queuePlans.get(id);
+      if (!plan || plan.status !== "running" || !plan.scheduledAt) clearQueueScheduleTimer(id);
+    }
+  }
+
+  /**
+   * 把还在等的话单写进 runtime-state。
+   * 只存「还没开过口」的那种：已经发过一半的，重启后接不上回合上下文，不恢复。
+   */
+  async function persistScheduledQueues() {
+    const pending = queuePlans
+      .list()
+      .filter((plan) => plan.status === "running" && plan.scheduledAt && Number(plan.done || 0) === 0)
+      .map((plan) => ({
+        sessionId: plan.sessionId,
+        agentId: plan.agentId,
+        agentName: plan.agentName,
+        title: plan.title,
+        scheduledAt: plan.scheduledAt,
+        items: plan.items.map((item) => ({ text: item.text, repeat: item.repeat })),
+      }));
+    await writeRuntimeState(sdk, QUEUE_SCHEDULE_KEY, pending);
+  }
+
+  /**
+   * App 起来时把定时话单接回来。
+   * 还没到点的重新挂表；过了点但在两小时内就立刻发（用户设的就是这个点，只是当时 Hana 没开着）；
+   * 更久的丢掉，不补一句莫名其妙的话。
+   */
+  async function restoreScheduledQueues() {
+    let saved = [];
+    try {
+      saved = await readRuntimeState(sdk, QUEUE_SCHEDULE_KEY, []);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(saved) || !saved.length) return;
+    const now = Date.now();
+    let restored = 0;
+    for (const row of saved) {
+      const sessionId = String(row?.sessionId || "").trim();
+      const at = Number(row?.scheduledAt) || 0;
+      if (!sessionId || !at) continue;
+      if (at + QUEUE_SCHEDULE_GRACE_MS < now) {
+        safeLog.info("定时话单错过了太久，这次不补发", { sessionId });
+        continue;
+      }
+      const items = (Array.isArray(row?.items) ? row.items : [])
+        .map((item) => ({
+          text: String(item?.text || "").replace(/\s+/g, " ").trim(),
+          repeat: normalizeQueueRounds(item?.repeat),
+        }))
+        .filter((item) => item.text);
+      if (!items.length) continue;
+      const started = queuePlans.start({
+        sessionId,
+        agentId: String(row?.agentId || ""),
+        agentName: String(row?.agentName || ""),
+        title: String(row?.title || ""),
+        items,
+        scheduledAt: at,
+      });
+      if (!started.ok) continue;
+      restored += 1;
+      if (at <= now) void pumpQueue(sessionId, { source: "restore" });
+      else scheduleQueueFire(started.state);
+    }
+    if (restored) {
+      safeLog.info(`接回了 ${restored} 份定时话单`);
+      await pushQueueState(null, {});
+    }
+    await persistScheduledQueues();
+  }
+
   /** 把话单状态推给球：主面板靠它显示「排队中 第 n/N 轮」和停止按钮。 */
   async function pushQueueState(state, extra = {}) {
     const current = state || queuePlans.list().find((item) => item.status === "running") || null;
     const active = Boolean(current && current.status === "running");
+    // 停了、发完了的话单，它们的定时器不该留着空转。
+    pruneQueueScheduleTimers();
+    // 定时中的话单要能跨重载：每次状态变化顺手落一次盘（文件很小，串行写）。
+    void persistScheduledQueues();
     // 提示条先挂：它不依赖球是否开着。
     // 发完那一下不是直接收，先挂「已发完」再收（不然人还没看清就没了）。
     void syncQueueBanner({ finishing: String(extra?.message || "") === "排的都发完了" });
@@ -1584,6 +1715,9 @@ activeFusionServiceDispose = disposeFusionService;
       sessionId: current?.sessionId || "",
       agentName: current?.agentName || "",
       title: current?.title || "",
+      // 定时：球上那颗「定时发」靠它显示，scheduledText 是能直接上屏的一句话。
+      scheduledAt: Number(current?.scheduledAt || 0),
+      scheduledText: Number(current?.scheduledAt || 0) ? describeQueueWhen(current.scheduledAt) : "",
       // 这份状态属于桥上的第几次请求：球按它认回包（只认自己的那次，不认别人的推送）。
       requestSeq: Number(queueStateRequestSeq || 0),
       ...extra,
@@ -1658,6 +1792,8 @@ activeFusionServiceDispose = disposeFusionService;
     if (!plan || plan.status !== "running") return null;
     const id = plan.sessionId;
     if (queueFiring.has(id)) return null;
+    // 定时还没到：一句都不发，连会话忙闲都不用查。
+    if (!queuePlans.isDue(id)) return null;
     // 同一段对话上，「循环续接」和「排队话单」只留一样。
     if (loopRegistry.get(id)) return null;
     // 冷却：刚送过一句就别连着送，让 ta 先开口。
@@ -1679,6 +1815,8 @@ activeFusionServiceDispose = disposeFusionService;
         await pushQueueState(null, { message: "排的都发完了" });
         return null;
       }
+      // 到点了：把时间戳抹掉，后面每一句都按普通排队的节奏走。
+      queuePlans.clearSchedule(id);
       // 先记成「这是我们发的话」，再发。发消息会立刻起一轮，宿主在那之前就可能跑
       // before-start 钩子；钩子靠 sentTexts 认「这是我们自己的」——认错了就当成用户
       // 插话，把整份话单停了（排 2 轮只发 1 轮就是这么来的）。记在发送之后就晚了半拍。
@@ -2396,6 +2534,9 @@ activeFusionServiceDispose = disposeFusionService;
     if (!sessionId) return { ok: false, error: "找不到要排进哪段对话" };
     // 先把编号归一，后面建单、轮询、钩子认账才可能对得上。
     sessionId = await normalizeQueueSessionId(sessionId);
+    // 定时时间先校：看不懂的、已经过去的，当场退回，不静默改成「现在就发」。
+    const schedule = normalizeQueueScheduleAt(request?.at);
+    if (!schedule.ok) return { ok: false, error: schedule.error };
     const built = buildQueueItems(request?.text, { rounds: normalizeQueueRounds(request?.rounds) });
     if (!built.ok) return { ok: false, error: built.error };
     // 同一段对话上只留一样：话单和「循环续接」不能一起往里塞话。
@@ -2416,8 +2557,25 @@ activeFusionServiceDispose = disposeFusionService;
       agentName: String(request?.agentName || ""),
       title: String(request?.title || ""),
       items: built.items,
+      scheduledAt: schedule.at,
     });
     if (!started.ok) return { ok: false, error: started.error };
+    // 定时：一句都不发，只把表挂上。到点那条路自己会推第一句。
+    if (started.state.scheduledAt) {
+      scheduleQueueFire(started.state);
+      const when = describeQueueWhen(started.state.scheduledAt);
+      const message = `定了 ${when} 发`;
+      await sdk.logger.info(`排队话单已定时：${when}，共 ${started.state.total} 轮`);
+      await pushQueueState(started.state, { message });
+      return {
+        ok: true,
+        message,
+        total: Number(started.state.total || built.total),
+        done: 0,
+        scheduledAt: started.state.scheduledAt,
+        scheduledText: when,
+      };
+    }
     // 第一句也交给 pumpQueue：会话闲着就立刻发，ta 还在回话就等它这轮说完。
     // 旧版在这里直接发了（并用 followUp 排队语义），后面就得猜「被没被接走」，
     // 猜错一次整份话单就卡死。
@@ -2503,6 +2661,8 @@ activeFusionServiceDispose = disposeFusionService;
           sessionId: running?.sessionId || sessionId,
           agentName: running?.agentName || "",
           title: running?.title || "",
+          scheduledAt: Number(running?.scheduledAt || 0),
+          scheduledText: Number(running?.scheduledAt || 0) ? describeQueueWhen(running.scheduledAt) : "",
         },
       });
     } catch (error) {
@@ -4347,6 +4507,8 @@ activeFusionServiceDispose = disposeFusionService;
         done: Number(plan?.done || 0),
         total: Number(plan?.total || 0),
         sessionId: plan?.sessionId || "",
+        scheduledAt: Number(plan?.scheduledAt || 0),
+        scheduledText: Number(plan?.scheduledAt || 0) ? describeQueueWhen(plan.scheduledAt) : "",
       });
     });
     app.post("/queue-plan/start", async (c) => {
@@ -4359,6 +4521,7 @@ activeFusionServiceDispose = disposeFusionService;
           sessionId,
           text: String(body?.text || ""),
           rounds: body?.rounds,
+          at: body?.at,
         });
         if (result?.ok === false) return c.json({ ok: false, error: String(result.error || "没排上。") }, 400);
         return c.json({
@@ -4366,6 +4529,8 @@ activeFusionServiceDispose = disposeFusionService;
           message: String(result?.message || ""),
           total: Number(result?.total || 0),
           done: Number(result?.done || 0),
+          scheduledAt: Number(result?.scheduledAt || 0),
+          scheduledText: String(result?.scheduledText || ""),
         });
       } catch (error) {
         await sdk.logger.warn("面板排队话单失败", { code: error?.code || "QUEUE_ERROR" });
@@ -5402,4 +5567,6 @@ activeFusionServiceDispose = disposeFusionService;
   })();
   // 所有声明注册完后再开始延迟同步，避免贡献表尚未投影就写入按钮状态。
   scheduleInputStatusSync();
+  // 上次没到点的定时话单接着等（必须放在声明都铺完之后）。
+  void restoreScheduledQueues();
 });

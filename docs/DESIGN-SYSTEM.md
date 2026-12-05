@@ -74,9 +74,12 @@
 | 主操作 / 次操作 | 实心 / 描边按钮 | `.model-save` / `.model-test` | 保存、测试、重试 |
 | 纯文本输入 | 输入框 | `.text-input` | 接口地址、Key、模型名 |
 | 数值增减小 | 步进器 | `.stepper-button` + `.stepper-value` | 续接次数、空闲分钟 |
+| 选一个具体时刻 | 两档胶囊 + 时间输入 | `.queue-when-btn`（`.on` 表示选中）+ `input[type=time]` | 排队发送的定时 |
 | 区块标题 | 带图标的头部 | `.section-heading` > `.section-mark` + `.eyebrow` + `h2` | 所有设置区块 |
 
 **禁止**：给布尔开关用勾选框；为同一个语义再造第四种开关形态；把 `.segmented` 用在真正的多选上；页面里新写一套按钮类。
+
+时间选择只有「排队发送」这一处用，所以没有抽成公共组件：面板里是 `.queue-when-btn` 两颗胶囊 + `input[type=time]`，悬浮球里是同一套语义的 `qpWhenBtn` + `QTimeEdit`。再出现第二处要选时刻的地方，就把它抽成公共控件再补这张表。
 
 ### 已知的两处待收敛
 
