@@ -1202,11 +1202,48 @@ activeFusionServiceDispose = disposeFusionService;
   const queueBannerShown = new Map();   // 已经挂出去的：sessionId → sessionPath（收的时候靠它）
   const queueBannerMuted = new Set();   // 用户手动关过的会话
 
+  /**
+   * 用会话编号直接问宿主要 path。
+   *
+   * 旧路是查「活跃会话索引」，但那份索引只收最近有动静的对话；刚开的话题、
+   * 安静了一阵的窗口都不在里面，于是横幅定位不到会话——
+   * 实机日志里就是反复一句「找不到会话路径」，排上了却什么提醒都没有。
+   */
+  async function findSessionPath(sessionId) {
+    const id = String(sessionId || "").trim();
+    if (!id) return "";
+    try {
+      const result = await sdk.bus.request("session:get", { sessionId: id }, { timeoutMs: 6_000 });
+      const row = result?.session || result;
+      const path = String(row?.path || row?.sessionPath || "");
+      if (path) return path;
+    } catch (error) {
+      safeLog.debug("排队提示条：session:get 没拿到路径", { error: String(error?.message || error).slice(0, 120) });
+    }
+    try {
+      const result = await sdk.bus.request("session:list", { scope: "all" }, { timeoutMs: 8_000 });
+      const rows = (Array.isArray(result) ? result : result?.sessions) || [];
+      const hit = rows.find((item) => {
+        const sid = String(item?.sessionId || item?.session_id || "");
+        return sid === id || sid.endsWith(id) || id.endsWith(sid);
+      });
+      const path = String(hit?.path || hit?.sessionPath || "");
+      if (path) return path;
+    } catch { /* 名单也拉不到就交给下面的旧路 */ }
+    return "";
+  }
+
   async function resolveQueueBannerPath(sessionId) {
     const id = String(sessionId || "");
     if (!id) return "";
     const cached = queueBannerPaths.get(id);
     if (cached) return cached;
+    // 直接问宿主要路：不依赖「最近活跃」这份名单。
+    const direct = await findSessionPath(id);
+    if (direct) {
+      queueBannerPaths.set(id, direct);
+      return direct;
+    }
     try {
       const target = await resolveResumeTarget({ sessionId: id });
       const path = String(target?.path || "");
