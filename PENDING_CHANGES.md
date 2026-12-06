@@ -1,11 +1,10 @@
 # 未发布改动
 
-发布完成后清空已发布条目，格式头保留。上一次发布：0.5.1（2026-12-01），内容见 `CHANGELOG.md`。
+发布完成后清空已发布条目，格式头保留。上一次发布：0.6.0（2026-12-06），内容见 `CHANGELOG.md`。
 
 ## 待发
 
-- 撤掉「压缩键点一下就压」（2026-12-03 才刚做、未发布过，所以不进 CHANGELOG）：概览那一行、`index.js` 的三条 `/compact-click` 路由与 import、`lib/compact-click.js`、`assets/one-click-compact-script.js`、`assets/install-one-click-compact.ps1`、`tests/one-click-compact-install.test.js`、`.gitattributes` 里专为那个 ps1 写的 `-text` 规矩，全部删干净。当前这版 Hana 的 renderer 目录里从来没装过这一层（本机 `status` 为 installed=false），所以不留要撤的残留。为什么撤、怎么接回来见 `已移除功能记录.md` 第三条。
-- 新增「排队发送可以定个时间」：面板和悬浮球那个排队弹窗都多一行「什么时候发」：`现在就发` / `定个时间`，选后者露出一个时刻，到点才发第一句，之后的每一句还是原来那一轮一句的节奏。服务端把定时存成毫秒时间戳（`at`）：`index.js` 的 `normalizeQueueScheduleAt` 先把关（已经过去的、超过七天的当场退回，不静默改成现在就发），`QueuePlanRegistry` 多一个 `scheduledAt`，`pumpQueue` 没到点就直接 return，到点那一下由一个独立的 `setTimeout` 推（不等轮末信号——没开口之前根本没有轮，球没开时退心跳也不跑）。状态条与输入框上方那条提示都说成「定时 20:30 发」。停止条件不变，用户自己开口照样停。**定时中的话单会落盘**（`runtime-state.json` 的 `queueScheduledPlans`，只存还没发过一句的），Hana 重载/重启后还没到点的接着等；过了点但不足两小时的立刻发，更久的丢掉不补，免得醒来一句莫名其妙的话。面板：`ui/suggest-panel.html` 的 `.queue-when`、`ui/assets/suggest-panel.js` 的 `renderQueueWhen`/`queueTimeToStamp`、`ui/assets/suggest-panel.css`，排队层高度 420 → 456，切到「定个时间」再 +36。悬浮球：`python/zhujian_app.py` 的 `qpWhenBtn`/`QTimeEdit`、`bridge_queue_call(at=)`，`python/app_bridge.py` 的 `/queue/request` 多透一个 `at` 字段。
+（暂无）
 
 ## 记着但不在待发里的
 
