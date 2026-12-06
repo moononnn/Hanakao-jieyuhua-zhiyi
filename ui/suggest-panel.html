@@ -6,6 +6,16 @@
   <meta name="color-scheme" content="light dark">
   <title>知意</title>
   <link rel="stylesheet" href="./assets/suggest-panel.css">
+  <!-- 排队这层的几条关键规矩内联：外部 .css 会被宿主缓存（实测），
+       表现就是「明明改了样式，打开还是上一样子」。 -->
+  <style data-queue-layout>
+    /* 面板里这些块自己都声明了 flex，hidden 属性单用不管用。 */
+    .queue-view [hidden] { display: none !important; }
+    /* 快选档是实线胶囊；「过多久」「到几点」是另一类，虚线 + 隔开一点，一眼分得开。 */
+    .queue-when-btn.custom { border-style: dashed; }
+    .queue-when-btn.custom[aria-pressed="true"] { border-style: solid; }
+    .queue-when-btn[data-when="minutes"] { margin-left: 8px; }
+  </style>
   <!-- 随手记样式内联：面板的 HTML 会更新，但外部 .css 会被缓存（本机实测），所以关键布局跟着 HTML 走。
        内容与 assets/quick-notes.css 必须一致，有测试盯着；改动只改那个文件，再同步到这里。 -->
   <style data-notes-layout>
@@ -832,8 +842,8 @@
             <button class="queue-when-btn" type="button" data-when="5" aria-pressed="false">过 5 分钟</button>
             <button class="queue-when-btn" type="button" data-when="30" aria-pressed="false">过 30 分钟</button>
             <button class="queue-when-btn" type="button" data-when="60" aria-pressed="false">过 1 小时</button>
-            <button class="queue-when-btn" type="button" data-when="minutes" aria-pressed="false">过多久</button>
-            <button class="queue-when-btn" type="button" data-when="clock" aria-pressed="false">到几点</button>
+            <button class="queue-when-btn custom" type="button" data-when="minutes" aria-pressed="false">过多久</button>
+            <button class="queue-when-btn custom" type="button" data-when="clock" aria-pressed="false">到几点</button>
           </div>
           <div id="queue-minutes" class="queue-minutes" hidden>
             <label class="queue-minutes-row">

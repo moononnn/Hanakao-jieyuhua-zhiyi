@@ -1037,7 +1037,11 @@ function renderQueueRepeat() {
     queueRepeatToggle.setAttribute('aria-expanded', String(queueRepeatOpen));
     queueRepeatToggle.textContent = queueRepeatOpen ? '收起' : '想让它多说几遍';
   }
-  if (queueRepeat) queueRepeat.hidden = !queueRepeatOpen;
+  // 不单靠 hidden 属性：这几块都是 flex，CSS 缓存一遇上旧版本就会把它盖掉。
+  if (queueRepeat) {
+    queueRepeat.hidden = !queueRepeatOpen;
+    queueRepeat.style.display = queueRepeatOpen ? '' : 'none';
+  }
   if (!queueRepeatOpen && queueRounds !== 1) {
     queueRounds = 1;
     renderQueueRounds();
@@ -1048,7 +1052,10 @@ function renderQueueRepeat() {
 function setQueueMode(mode) {
   const pending = mode === 'pending';
   queueMode = pending ? 'pending' : 'compose';
-  if (queuePending) queuePending.hidden = !pending;
+  if (queuePending) {
+    queuePending.hidden = !pending;
+    queuePending.style.display = pending ? '' : 'none';
+  }
   const composeParts = [
     queueInput,
     queueRepeatToggle,
@@ -1058,7 +1065,9 @@ function setQueueMode(mode) {
     document.querySelector('.queue-actions'),
   ];
   for (const el of composeParts) {
-    if (el) el.hidden = pending;
+    if (!el) continue;
+    el.hidden = pending;
+    el.style.display = pending ? 'none' : '';
   }
   if (pending) setQueueStatus('');
 }
@@ -1278,6 +1287,7 @@ async function showToolsView(sub = 'grid') {
   }
   if (inQueue) {
     renderQueueRounds();
+    renderQueueRepeat();
     renderQueueWhen();
     // 等一帧再量：刚切进来时 hidden 刚拿掉，布局还没算完。
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));

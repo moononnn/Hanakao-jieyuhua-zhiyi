@@ -215,6 +215,12 @@ test("排队定时：相对时长打头，「定个时刻」自己画，不用�
   assert.match(html, /data-when="minutes"[^>]*>过多久/);
   assert.match(html, /id="queue-minutes-input"[^>]*type="number"/);
   assert.match(html, /data-when="clock"[^>]*>到几点/);
+  // 「过多久」「到几点」跟固定档不是一回事：虚线边 + 隔开一点，一眼分得开。
+  assert.match(html, /class="queue-when-btn custom"[^>]*data-when="minutes"/);
+  assert.match(html, /class="queue-when-btn custom"[^>]*data-when="clock"/);
+  // 关键规矩内联进 HTML：外部 css 会被宿主缓存，改完看着没变就是这个。
+  assert.match(html, /<style data-queue-layout>/);
+  assert.match(html, /\.queue-when-btn\.custom \{ border-style: dashed; \}/);
   // 精确到点用自己画的步进器，原生 <input type="time"> 的钟面样式改不动。
   assert.doesNotMatch(html, /type="time"/);
   assert.match(html, /id="queue-clock"/);
