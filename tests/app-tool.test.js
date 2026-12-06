@@ -1395,6 +1395,9 @@ test("定了时间就先等着：不发第一句，提示条说的是几点发",
   assert.equal(started.data.done, 0, "定时的话单一句都不该发出去");
   assert.match(started.data.message, /^定了 .+ 发$/);
   assert.equal(mock.sendCalls.length, 0, "到点之前不许往对话里发东西");
+  // 面板关一次再开是新的页面：稿子必须从话单状态里拿回来，不然卡片上会写「还没写」。
+  const state = await mock.route("GET", "/queue-plan/state")({ json: (data, status) => ({ data, status }) });
+  assert.deepEqual(state.data.items, ["早点睡"]);
   await new Promise((resolve) => setTimeout(resolve, 30));
   const banner = mock.inputBannerCalls.filter((item) => item.kind === "set").pop();
   assert.ok(banner, "定时中也该挂一条提示，让人知道这事还在等着");

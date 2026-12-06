@@ -1254,21 +1254,33 @@ activeFusionServiceDispose = disposeFusionService;
       const id = String(plan.sessionId || "");
       if (!id || queueBannerMuted.has(id)) continue;
       const path = await resolveQueueBannerPath(id);
-      if (!path) continue;
+      if (!path) {
+        // 找不到会话路径就挂不上去——这是「面板关了却没看到那条提醒」的直接原因，
+        // 记下来，不能只留一句 debug 让人去猜。
+        safeLog.warn("排队提示条找不到会话路径", { sessionId: id });
+        continue;
+      }
       wantIds.add(id);
       queueBannerShown.set(id, path);
       try {
+        const text = describeQueueBanner(plan);
         await sdk.inputBanner.set({
           sessionPath: path,
           bannerId: QUEUE_BANNER_ID,
-          text: describeQueueBanner(plan),
+          text,
           // 只挂一颗「撤回」：点了当场停。改时间在知意的排队页那张待发卡上——
           // App 没有主动打开自己面板的通道，条子上的按钮没法把面板叫出来。
           buttons: [{ id: "revoke", title: "撤回", action: { kind: "notify-plugin" } }],
         });
       } catch (error) {
-        // 挂不上就算了：这只是提示，不能因为一条提示条把排队本身带坏。
-        safeLog.debug("排队提示条没挂上", { error: String(error?.message || error).slice(0, 120) });
+        // 条子挂不上就亏大了：“排上了却没有提醒”比“提醒上少一颗按钮”重得多。
+        // 所以先把按钮摘掉再试一次，至少把「几点发」送到眼前。
+        safeLog.warn("排队提示条带按钮没挂上，退一步只挂文字", { sessionId: id, error: String(error?.message || error).slice(0, 160) });
+        try {
+          await sdk.inputBanner.set({ sessionPath: path, bannerId: QUEUE_BANNER_ID, text: describeQueueBanner(plan) });
+        } catch (retryError) {
+          safeLog.warn("排队提示条没挂上", { sessionId: id, error: String(retryError?.message || retryError).slice(0, 160) });
+        }
       }
     }
     // 不在跑的那些（发完了、停了、被替掉了）把提示收掉。
@@ -2708,6 +2720,16 @@ activeFusionServiceDispose = disposeFusionService;
     void syncQueueBanner();
   }, 30_000);
   queueBannerTick.unref?.();
+
+  // 话单在跑、提示条却没挂上（刚开话单时会话路径偶尔解不出来）：五秒后再试，
+  // 一直不给机会的话，用户会以为自己排上了，其实哪条提醒都没有。
+  const queueBannerRetry = setInterval(() => {
+    const running = queuePlans.list().filter((item) => item.status === "running");
+    if (!running.length) return;
+    const missing = running.some((item) => !queueBannerShown.has(String(item.sessionId || "")));
+    if (missing) void syncQueueBanner();
+  }, 5_000);
+  queueBannerRetry.unref?.();
 
   async function sendResumeContinue(sessionId, agentId = "", token = null) {
     // 空编号会回退到 sendToConversation 的「最近会话」，等于插话插到别的窗口。
@@ -4548,6 +4570,9 @@ activeFusionServiceDispose = disposeFusionService;
         sessionId: plan?.sessionId || "",
         scheduledAt: Number(plan?.scheduledAt || 0),
         scheduledText: Number(plan?.scheduledAt || 0) ? describeQueueWhen(plan.scheduledAt) : "",
+        // 稿子跟着话单走：面板关掉再打开是新的页面，本地变量全没了，
+        // 不带回去就会出现「卡片上写着（还没写）」。
+        items: Array.isArray(plan?.items) ? plan.items.map((item) => String(item?.text || "")) : [],
       });
     });
     app.post("/queue-plan/start", async (c) => {

@@ -1111,6 +1111,12 @@ function applyQueueState(state) {
   const active = state?.active === true;
   queueActive = active;
   queuePendingAt = Number(state?.scheduledAt) || 0;
+  // 面板是关一次就没一次的新页面：稿子得从服务端的话单里拿回来。
+  const items = Array.isArray(state?.items) ? state.items.map((line) => String(line || '').trim()).filter(Boolean) : [];
+  if (items.length) {
+    queueLastSent = items.join('\n');
+    if (queueInput && !queueInput.value.trim()) queueInput.value = queueLastSent;
+  }
   if (active && queuePendingAt > 0) {
     setQueueMode('pending');
     renderQueuePending();
