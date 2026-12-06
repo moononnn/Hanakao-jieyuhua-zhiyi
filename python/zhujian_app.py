@@ -8857,7 +8857,7 @@ def queue_receipt_matches(state, my_seq=0, baseline=0, baseline_known=True):
     return None
 
 
-def bridge_queue_call(kind, text, rounds, session_id, timeout_s=25, cancelled=None, at=0):
+def bridge_queue_call(kind, text, rounds, session_id, timeout_s=25, cancelled=None, at=0, minutes=0):
     """球 → 桥的排队请求：发一次，再等 App 的回包。
 
     回包认两样（见 queue_receipt_matches）：App 回声带的那次请求号，以及状态序号涨没涨。
@@ -8883,6 +8883,7 @@ def bridge_queue_call(kind, text, rounds, session_id, timeout_s=25, cancelled=No
             "rounds": int(rounds or 1),
             "sessionId": session_id or "",
             "at": int(at or 0),
+            "minutes": int(minutes or 0),
         }, timeout=6)
         my_seq = int((posted or {}).get("seq") or 0)
     except Exception:
@@ -10398,6 +10399,7 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
             result = bridge_queue_call(
                 "queue", text, rounds, session_id, timeout_s=25,
                 cancelled=lambda: self._closed, at=at_ms,
+                minutes=int(self.spin_minutes.value()) if hasattr(self, "spin_minutes") else 0,
             )
             payload = {"ok": False, "error": "知意那边没回话，再点一次试试", "seq": request_seq}
             if isinstance(result, dict):
@@ -10483,6 +10485,15 @@ class QueueInsertPanel(FadeOnLeaveMixin, QFrame):
         state = queue.get("state")
         if isinstance(state, dict) and state.get("active"):
             self.apply_queue_state(state)
+        # 「过多久」上一次填的数：下次开窗默认就是它。
+        pref = 0
+        if isinstance(state, dict):
+            try:
+                pref = int(state.get("minutesPref") or 0)
+            except (TypeError, ValueError):
+                pref = 0
+        if 1 <= pref <= 1440 and hasattr(self, "spin_minutes"):
+            self.spin_minutes.setValue(pref)
 
     def _close_and_clear(self):
         if self._closed:

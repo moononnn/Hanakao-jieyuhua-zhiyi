@@ -1389,7 +1389,7 @@ test("定了时间就先等着：不发第一句，提示条说的是几点发",
   await registeredTool(mock);
   const at = Date.now() + 40 * 60 * 1000;
   const started = await mock.route("POST", "/queue-plan/start")({
-    req: { json: async () => ({ sessionId: "sess_this", text: "早点睡", at }) },
+    req: { json: async () => ({ sessionId: "sess_this", text: "早点睡", at, minutes: 7 }) },
     json: (data, status) => ({ data, status }),
   });
   assert.equal(started.data.ok, true, started.data.error);
@@ -1400,6 +1400,8 @@ test("定了时间就先等着：不发第一句，提示条说的是几点发",
   // 面板关一次再开是新的页面：稿子必须从话单状态里拿回来，不然卡片上会写「还没写」。
   const state = await mock.route("GET", "/queue-plan/state")({ json: (data, status) => ({ data, status }) });
   assert.deepEqual(state.data.items, ["早点睡"]);
+  // 「过多久」填的数用过就记住：下次开面板默认就是它。
+  assert.equal(state.data.minutesPref, 7);
   await new Promise((resolve) => setTimeout(resolve, 30));
   const banner = mock.inputBannerCalls.filter((item) => item.kind === "set").pop();
   assert.ok(banner, "定时中也该挂一条提示，让人知道这事还在等着");

@@ -252,9 +252,6 @@ function syncPanelContext(context) {
     queueActive = false;
     queueWhen = 'now';
     queueClockSeeded = false;
-    queueMinutes = 10;
-    if (queueMinutesInput) queueMinutesInput.value = '';
-    queueRepeatOpen = false;
     renderQueueRepeat();
     setQueueMode('compose');
     renderQueueWhen();
@@ -1116,6 +1113,12 @@ function applyQueueState(state) {
     queueLastSent = items.join('\n');
     if (queueInput && !queueInput.value.trim()) queueInput.value = queueLastSent;
   }
+  // 「过多久」上一次填的分钟数：只在输入框空着时回填，不抢用户正在改的数。
+  const prefMinutes = Number(state?.minutesPref) || 0;
+  if (prefMinutes >= 1 && prefMinutes <= 1440) {
+    queueMinutes = prefMinutes;
+    if (queueMinutesInput && !queueMinutesInput.value.trim()) queueMinutesInput.value = String(prefMinutes);
+  }
   if (active && queuePendingAt > 0) {
     setQueueMode('pending');
     renderQueuePending();
@@ -1186,7 +1189,13 @@ async function sendQueuePlan() {
     const response = await hana.api.fetch('/queue-plan/start', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId, text, rounds: queueRounds, at: at || undefined }),
+      body: JSON.stringify({
+        sessionId,
+        text,
+        rounds: queueRounds,
+        at: at || undefined,
+        minutes: queueWhen === 'minutes' ? clampQueueMinutes() : undefined,
+      }),
     });
     const payload = await response.json();
     if (!response.ok || payload?.ok !== true) {

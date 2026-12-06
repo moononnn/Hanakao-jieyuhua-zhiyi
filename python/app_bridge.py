@@ -822,6 +822,11 @@ class AppBallBridge:
                     at = int(body.get("at") or 0)
                 except (TypeError, ValueError):
                     at = 0
+                try:
+                    # 「过多久」里填的分钟数：App 会拿它当下次的默认值。
+                    minutes = int(body.get("minutes") or 0)
+                except (TypeError, ValueError):
+                    minutes = 0
                 self._queue["requestSeq"] = int(self._queue["requestSeq"]) + 1
                 self._queue["request"] = {
                     "kind": kind,
@@ -831,6 +836,7 @@ class AppBallBridge:
                     "agentName": str(body.get("agentName") or ""),
                     "title": str(body.get("title") or ""),
                     "at": max(0, at),
+                    "minutes": max(0, minutes),
                     "seq": self._queue["requestSeq"],
                 }
                 return 200, {"ok": True, "seq": self._queue["requestSeq"]}

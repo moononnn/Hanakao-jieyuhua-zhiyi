@@ -1181,6 +1181,8 @@ activeFusionServiceDispose = disposeFusionService;
   const queueScheduleTimers = new Map();
   // 定时中的话单存一份到 runtime-state：Hana 重载、重启后还没到点的那些接着等。
   const QUEUE_SCHEDULE_KEY = "queueScheduledPlans";
+  // 「过多久」里自己填的分钟数：用过一次就该记住，下次打开还是那个数。
+  const QUEUE_MINUTES_PREF_KEY = "queueMinutesPref";
   // 错过了这个窗口就不再补发：用户设的是「几点发」，过了两小时才补一句只会吓人。
   const QUEUE_SCHEDULE_GRACE_MS = 2 * 60 * 60 * 1000;
   // 当前这份话单属于桥上的第几次请求：推给球的状态里带着它，
@@ -1817,6 +1819,8 @@ activeFusionServiceDispose = disposeFusionService;
       // 定时：球上那颗「定时发」靠它显示，scheduledText 是能直接上屏的一句话。
       scheduledAt: Number(current?.scheduledAt || 0),
       scheduledText: Number(current?.scheduledAt || 0) ? describeQueueWhen(current.scheduledAt) : "",
+      // 「过多久」上一次填的分钟数：球上开窗时用它当默认值。
+      minutesPref: Number((await readRuntimeState(sdk, QUEUE_MINUTES_PREF_KEY, 0)) || 0),
       // 这份状态属于桥上的第几次请求：球按它认回包（只认自己的那次，不认别人的推送）。
       requestSeq: Number(queueStateRequestSeq || 0),
       ...extra,
@@ -2636,6 +2640,11 @@ activeFusionServiceDispose = disposeFusionService;
     // 定时时间先校：看不懂的、已经过去的，当场退回，不静默改成「现在就发」。
     const schedule = normalizeQueueScheduleAt(request?.at);
     if (!schedule.ok) return { ok: false, error: schedule.error };
+    // 自填的分钟数用过就记住（不论这次是不是选它）；不合法就忽略。
+    const prefMinutes = Math.round(Number(request?.minutes));
+    if (Number.isFinite(prefMinutes) && prefMinutes >= 1 && prefMinutes <= 1440) {
+      await writeRuntimeState(sdk, QUEUE_MINUTES_PREF_KEY, prefMinutes).catch(() => {});
+    }
     const built = buildQueueItems(request?.text, { rounds: normalizeQueueRounds(request?.rounds) });
     if (!built.ok) return { ok: false, error: built.error };
     // 同一段对话上只留一样：话单和「循环续接」不能一起往里塞话。
@@ -2762,6 +2771,7 @@ activeFusionServiceDispose = disposeFusionService;
           title: running?.title || "",
           scheduledAt: Number(running?.scheduledAt || 0),
           scheduledText: Number(running?.scheduledAt || 0) ? describeQueueWhen(running.scheduledAt) : "",
+          minutesPref: Number((await readRuntimeState(sdk, QUEUE_MINUTES_PREF_KEY, 0)) || 0),
         },
       });
     } catch (error) {
@@ -4629,6 +4639,8 @@ activeFusionServiceDispose = disposeFusionService;
         // 稿子跟着话单走：面板关掉再打开是新的页面，本地变量全没了，
         // 不带回去就会出现「卡片上写着（还没写）」。
         items: Array.isArray(plan?.items) ? plan.items.map((item) => String(item?.text || "")) : [],
+        // 「过多久」上一次填的数：下次打开默认就用它。
+        minutesPref: Number((await readRuntimeState(sdk, QUEUE_MINUTES_PREF_KEY, 0)) || 0),
       });
     });
     app.post("/queue-plan/start", async (c) => {
@@ -4642,6 +4654,7 @@ activeFusionServiceDispose = disposeFusionService;
           text: String(body?.text || ""),
           rounds: body?.rounds,
           at: body?.at,
+          minutes: body?.minutes,
         });
         if (result?.ok === false) return c.json({ ok: false, error: String(result.error || "没排上。") }, 400);
         return c.json({
