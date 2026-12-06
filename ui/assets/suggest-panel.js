@@ -1059,7 +1059,6 @@ function setQueueMode(mode) {
   const composeParts = [
     queueInput,
     queueRepeatToggle,
-    queueRepeat,
     document.querySelector('.queue-when'),
     document.querySelector('.queue-hint'),
     document.querySelector('.queue-actions'),
@@ -1068,6 +1067,16 @@ function setQueueMode(mode) {
     if (!el) continue;
     el.hidden = pending;
     el.style.display = pending ? 'none' : '';
+  }
+  // 「多说几遍」那行的显隐只归 renderQueueRepeat 管：上面这个循环不能碰它，
+  // 一碰就把「收起」写回可见（实机：明明没点，那行一直在）。
+  if (pending) {
+    if (queueRepeat) {
+      queueRepeat.hidden = true;
+      queueRepeat.style.display = 'none';
+    }
+  } else {
+    renderQueueRepeat();
   }
   if (pending) setQueueStatus('');
 }
