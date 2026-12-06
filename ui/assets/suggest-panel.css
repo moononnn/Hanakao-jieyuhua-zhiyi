@@ -970,7 +970,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
 .queue-view {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -994,6 +994,19 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
 }
 
 .queue-repeat-toggle:hover { color: var(--primary-deep); border-color: var(--primary); }
+.queue-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.queue-foot .queue-hint { flex: 1 1 auto; min-width: 0; }
+
+.queue-foot .queue-repeat-toggle {
+  flex: none;
+  align-self: center;
+}
 .queue-repeat-toggle:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 
 /* 排上之后的待发卡：设置区全部让位，只剩这张 */
@@ -1061,8 +1074,9 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
 .queue-pending-btn.danger:hover { border-color: var(--pink); }
 
 .queue-input {
-  min-height: 86px;
-  max-height: 150px;
+  height: 76px;
+  min-height: 64px;
+  max-height: 110px;
   resize: none;
 }
 

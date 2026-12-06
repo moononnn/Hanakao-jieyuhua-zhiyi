@@ -23,7 +23,26 @@
     .queue-when-btn.custom[aria-pressed="true"] { background: var(--primary-soft); }
     .queue-when-btn[data-when="minutes"] { margin-left: 8px; }
     /* 输入框高度也定死上限：既有那条写在外部 css 里，缓存一次就不生效了。 */
-    .queue-view .queue-input { min-height: 72px; max-height: 140px; }
+    .queue-view .queue-input { height: 76px; min-height: 64px; max-height: 110px; }
+    /* 提示语与「多说几遍」挤同一行：面板本来就长，能省一行是一行。 */
+    .queue-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .queue-foot .queue-hint { flex: 1 1 auto; min-width: 0; }
+    .queue-foot .queue-repeat-toggle { flex: none; }
+    /* 自填分钟那一块：一行摆下，说明文字跟控件同行，不另起一行。 */
+    .queue-minutes { flex-wrap: nowrap; }
+    .queue-minutes-row { flex: none; }
+    .queue-minutes .queue-when-note {
+      flex: 1 1 auto;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   </style>
   <!-- 随手记样式内联：面板的 HTML 会更新，但外部 .css 会被缓存（本机实测），所以关键布局跟着 HTML 走。
        内容与 assets/quick-notes.css 必须一致，有测试盯着；改动只改那个文件，再同步到这里。 -->
@@ -834,16 +853,7 @@
           </div>
         </div>
 
-        <textarea id="queue-input" class="polish-input queue-input" rows="4" spellcheck="false" placeholder="一行一句，ta 说完就发。"></textarea>
-
-        <button id="queue-repeat-toggle" class="queue-repeat-toggle" type="button" aria-expanded="false">想让它多说几遍</button>
-        <div id="queue-repeat" class="queue-rounds" hidden>
-          <span class="queue-rounds-label">每句说</span>
-          <button id="queue-rounds-down" class="queue-step" type="button" aria-label="少说一遍">−</button>
-          <output id="queue-rounds" class="queue-rounds-value" aria-live="polite">1</output>
-          <span class="queue-rounds-unit">遍</span>
-          <button id="queue-rounds-up" class="queue-step" type="button" aria-label="多说一遍">＋</button>
-        </div>
+        <textarea id="queue-input" class="polish-input queue-input" rows="3" spellcheck="false" placeholder="一行一句，ta 说完就发。"></textarea>
 
         <div class="queue-when">
           <div class="queue-when-quick" role="group" aria-label="什么时候发">
@@ -880,7 +890,18 @@
           </div>
         </div>
 
-        <p class="queue-hint">你自己说话它就停，最多 50 次。</p>
+        <div class="queue-foot">
+          <p class="queue-hint">你自己说话它就停，最多 50 次。</p>
+          <button id="queue-repeat-toggle" class="queue-repeat-toggle" type="button" aria-expanded="false">想让它多说几遍</button>
+        </div>
+
+        <div id="queue-repeat" class="queue-rounds" hidden>
+          <span class="queue-rounds-label">每句说</span>
+          <button id="queue-rounds-down" class="queue-step" type="button" aria-label="少说一遍">−</button>
+          <output id="queue-rounds" class="queue-rounds-value" aria-live="polite">1</output>
+          <span class="queue-rounds-unit">遍</span>
+          <button id="queue-rounds-up" class="queue-step" type="button" aria-label="多说一遍">＋</button>
+        </div>
 
         <!-- 排上之后：设置区让位，只留这张待发卡；点稿子那行就能改。 -->
         <div id="queue-pending" class="queue-pending" hidden>

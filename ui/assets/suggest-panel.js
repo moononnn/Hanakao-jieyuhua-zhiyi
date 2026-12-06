@@ -994,7 +994,7 @@ function renderQueueWhen() {
   if (minutes) {
     queueScheduledAt = queueWhenStamp();
     if (queueMinutesNote) {
-      queueMinutesNote.textContent = `${describeQueueStamp(queueScheduledAt)} 发（从现在算 ${clampQueueMinutes()} 分钟）`;
+      queueMinutesNote.textContent = `${describeQueueStamp(queueScheduledAt)} 发 · ${clampQueueMinutes()} 分钟后`;
     }
     return;
   }
@@ -1058,9 +1058,8 @@ function setQueueMode(mode) {
   }
   const composeParts = [
     queueInput,
-    queueRepeatToggle,
     document.querySelector('.queue-when'),
-    document.querySelector('.queue-hint'),
+    document.querySelector('.queue-foot'),
     document.querySelector('.queue-actions'),
   ];
   for (const el of composeParts) {
