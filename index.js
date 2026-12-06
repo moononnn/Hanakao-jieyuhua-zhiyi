@@ -1238,7 +1238,7 @@ activeFusionServiceDispose = disposeFusionService;
     if (!id) return "";
     const cached = queueBannerPaths.get(id);
     if (cached) return cached;
-    // 直接问宿主要路：不依赖「最近活跃」这份名单。
+    // 直接问宿主要路：不依赖「最近活跃」那份名单。
     const direct = await findSessionPath(id);
     if (direct) {
       queueBannerPaths.set(id, direct);
@@ -1247,11 +1247,27 @@ activeFusionServiceDispose = disposeFusionService;
     try {
       const target = await resolveResumeTarget({ sessionId: id });
       const path = String(target?.path || "");
-      if (path) queueBannerPaths.set(id, path);
-      return path;
-    } catch {
-      return "";
+      if (path) {
+        queueBannerPaths.set(id, path);
+        return path;
+      }
+    } catch { /* 交给下面那条综合名单 */ }
+    // 最后一条路：Code 页的会话压根不在 session:list 的名单里，
+    // 但关机横幅用的那套「综合名单」连账本一起拼，能把它捞出来。
+    // 只有一份话单在跑时才敢这么认——多份时认错窗口比不挂更难看。
+    const running = queuePlans.list().filter((item) => item.status === "running");
+    if (running.length === 1) {
+      try {
+        const paths = await pickRecentSessionPaths(3);
+        const first = String(paths[0] || "").trim();
+        if (first) {
+          queueBannerPaths.set(id, first);
+          safeLog.info("排队提示条改用最近会话的路径认窗口", { sessionId: id });
+          return first;
+        }
+      } catch { /* 还是不行就没招了，下一轮重试 */ }
     }
+    return "";
   }
 
   /** 一条提示只讲两件事：排到第几轮、排的是什么。 */
@@ -1298,7 +1314,7 @@ activeFusionServiceDispose = disposeFusionService;
         continue;
       }
       wantIds.add(id);
-      queueBannerShown.set(id, path);
+      const firstTime = !queueBannerShown.has(id);
       try {
         const text = describeQueueBanner(plan);
         await sdk.inputBanner.set({
@@ -1317,8 +1333,11 @@ activeFusionServiceDispose = disposeFusionService;
           await sdk.inputBanner.set({ sessionPath: path, bannerId: QUEUE_BANNER_ID, text: describeQueueBanner(plan) });
         } catch (retryError) {
           safeLog.warn("排队提示条没挂上", { sessionId: id, error: String(retryError?.message || retryError).slice(0, 160) });
+          continue;
         }
       }
+      queueBannerShown.set(id, path);
+      if (firstTime) safeLog.info("排队提示条已挂上", { sessionId: id, path: String(path).split(/[\\/]/).pop() });
     }
     // 不在跑的那些（发完了、停了、被替掉了）把提示收掉。
     for (const [id, path] of [...queueBannerShown]) {
