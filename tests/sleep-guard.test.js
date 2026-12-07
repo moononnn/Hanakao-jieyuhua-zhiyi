@@ -607,3 +607,31 @@ test("同一笔旧账反复重载只通知一次", async () => {
     sdk.__store.get("sleepGuardState").firedAt);
   disposeSleepGuard();
 });
+
+test("全屏判定只认明确的 true，其余一律放行", async () => {
+  const { judgeFullscreenHold } = await import("../lib/sleep-guard.js");
+  assert.equal(judgeFullscreenHold(null).hold, false, "取不到判定时不能拦");
+  assert.equal(judgeFullscreenHold(undefined).hold, false);
+  assert.equal(judgeFullscreenHold({}).hold, false);
+  assert.equal(judgeFullscreenHold({ fullscreen: "true" }).hold, false, "字符串不是 true，不许当证据");
+  assert.equal(judgeFullscreenHold({ fullscreen: false, app: "HanaAgent" }).hold, false);
+
+  const held = judgeFullscreenHold({ fullscreen: true, app: "Project_Plague-Win64-Shipping", level: 2 });
+  assert.equal(held.hold, true);
+  assert.match(held.note, /你在全屏/);
+  assert.match(held.note, /Project_Plague/);
+});
+
+test("全屏拦下时，提示条要说清为什么没关", async () => {
+  const { judgeFullscreenHold } = await import("../lib/sleep-guard.js");
+  const held = judgeFullscreenHold({ fullscreen: true, app: "Project_Plague-Win64-Shipping" });
+  const text = describeBannerText({
+    armed: true,
+    state: { status: "watching", busyNote: held.note, idleMs: 600_000, graceMs: 60_000, idleSince: null },
+    busyCount: 0,
+    countdownLeftMs: 0,
+  });
+  assert.match(text, /先不关/);
+  assert.match(text, /你在全屏/);
+  assert.ok(text.length <= 200, "宿主横幅上限 200 字");
+});

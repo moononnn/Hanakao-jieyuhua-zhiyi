@@ -4,7 +4,22 @@
 
 ## 待发
 
-（暂无）
+### 全屏保护：全屏时先别关机（2026-12-08）
+
+宿主 SDK 没有「用户是否全屏」这个状态，桌面观察只给前台应用名、窗口标题、网址和空闲秒数，所以判定是自己问 Windows 的。
+
+- 新增 `lib/fullscreen-guard.js`：探针管理与判定。取不到判定（探针没起、卡住、非 Windows、开关关着）一律**放行**，不拿它卡死用户点名要的关机。
+- 新增 `lib/fsprobe/Program.cs` + 编译产物 `lib/fsprobe/fsprobe.exe`（7.7 KB，.NET Framework 4.x，Windows 专用）。常驻，stdin 收 `probe`、stdout 吐一行 JSON。判据：`SHQueryUserNotificationState` 报 忙／Direct3D 独占全屏／演示模式，或前台窗口盖满整块显示器且无标题栏。编译命令写在源码头部，发布包必须带上这个 exe。
+- `lib/sleep-guard.js`：加 `setFullscreenProbe()` 注入与 `judgeFullscreenHold()`；守门采样时全屏一律当忙（连倒计时都不进）；`executeShutdown` 前再问一次，全屏则撤倒计时回到「接着守」，**不发通知**（通知本身会弹在画面上）。
+- `index.js`：启动探针、注入判定、`/fullscreen-guard` 读写路由、启动 3 秒后把当前判定报进日志。
+- `ui/panel.html` + `ui/assets/panel-layout.js`：概览页「桌面传音樱」卡里加「全屏时，先别关机」拨杆，默认开；平台不支持时置灰。
+- 测试：`tests/fullscreen-guard.test.js` 14 项，`tests/sleep-guard.test.js` 补 2 项（共 51）。
+
+真机已验证：黑神话全屏时判为「全屏中（Project_Plague-Win64-Shipping）」并拦下，退出后判为「没在全屏」；探针即时询问往返 10 ms。
+
+**未验证**：倒计时走完那一刻正好才进全屏的拦截路径（要真机跑到那个时点）、非 Windows 平台的降级（只有单测）。
+
+### 前一批（同上，2026-12-08 之前）
 
 ## 记着但不在待发里的
 
