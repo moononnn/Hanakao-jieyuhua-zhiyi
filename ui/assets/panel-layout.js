@@ -323,60 +323,6 @@ popupToggle?.addEventListener('click', async () => {
 
 void paintPopupToggle();
 
-/* ── 全屏时先别关机 ── */
-// 开着：守门人每轮采样前先问探针「他是不是在全屏」，是就把这次当忙，不进倒计时；
-// 倒计时走完那一刻正在全屏，也会撤回来。关着：一次都不问，跟没这功能一样。
-const fullscreenToggle = document.querySelector('#fullscreen-guard');
-
-async function readFullscreenGuard() {
-  try {
-    const response = await hana.api.fetch('/fullscreen-guard');
-    if (!response.ok) return { enabled: true, supported: true, describe: '' };
-    const payload = await response.json();
-    return {
-      enabled: payload?.enabled !== false,
-      supported: payload?.supported !== false,
-      describe: String(payload?.describe || ''),
-    };
-  } catch {
-    return { enabled: true, supported: true, describe: '' };
-  }
-}
-
-async function writeFullscreenGuard(enabled) {
-  const response = await hana.api.fetch('/fullscreen-guard', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ enabled }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload?.ok === false) throw new Error(payload?.error || '没存上');
-  return payload?.enabled === true;
-}
-
-async function paintFullscreenToggle() {
-  if (!fullscreenToggle) return;
-  const state = await readFullscreenGuard();
-  paintToggle(fullscreenToggle, state.enabled);
-  // 判定拿不到时把开关置灰，免得人以为开着就真的在保护。
-  if (!state.supported) {
-    fullscreenToggle.disabled = true;
-    fullscreenToggle.setAttribute('aria-label', '这个平台不支持全屏判定');
-  }
-}
-
-fullscreenToggle?.addEventListener('click', async () => {
-  const next = !toggleOn(fullscreenToggle);
-  paintToggle(fullscreenToggle, next);
-  try {
-    await writeFullscreenGuard(next);
-  } catch {
-    paintToggle(fullscreenToggle, !next);
-  }
-});
-
-void paintFullscreenToggle();
-
 async function kickBallIfWanted() {
   if (manualBallOff || autoKickDone) return;
   autoKickDone = true;

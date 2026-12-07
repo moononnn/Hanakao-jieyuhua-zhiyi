@@ -10,9 +10,7 @@ import { createBallBridge, RECOMMEND_POLL_MS } from "./lib/ball-bridge.js";
 import { createCardAskRegistry } from "./lib/card-handoff.js";
 import { appendAskGuidance } from "./lib/ask-guidance.js";
 // 「活干完帮我关」的守门人：采样在 lib/idle-watch.js，判定在 lib/sleep-guard.js。
-import { armSleepGuard, cancelSleepGuard, clearSleepGuardWarning, describeBannerText, describeSleepGuard, isRealEnabled, readSleepGuard, readSleepGuardConfig, readSleepTimeline, restoreSleepGuard, saveSleepGuardConfig, setActivityLedger, setFullscreenProbe, setRealEnabled } from "./lib/sleep-guard.js";
-// 全屏保护：宿主 SDK 没有「用户是否全屏」这个状态，判定靠随包分发的常驻探针问 Windows。
-import { createFullscreenGuard, readFullscreenGuardConfig, saveFullscreenGuardConfig } from "./lib/fullscreen-guard.js";
+import { armSleepGuard, cancelSleepGuard, clearSleepGuardWarning, describeBannerText, describeSleepGuard, isRealEnabled, readSleepGuard, readSleepGuardConfig, readSleepTimeline, restoreSleepGuard, saveSleepGuardConfig, setActivityLedger, setRealEnabled } from "./lib/sleep-guard.js";
 // 开发期只读探针：连续拍忙闲快照，肉眼对时间线用。
 // 发布前连同 lib/idle-probe.js 与下面的工具注册一起删掉（见 PENDING_CHANGES），不影响守门功能。
 import { listIdleWatches, reportIdleWatch, startIdleWatch, stopIdleWatch } from "./lib/idle-probe.js";
@@ -3224,36 +3222,8 @@ activeFusionServiceDispose = disposeFusionService;
   } catch (error) {
     await sdk.logger.warn(`宿主不支持事件订阅，断联续接只剩卡住兜底：${String(error?.code || error?.message || error).slice(0, 120)}`);
   }
-  // 全屏保护（2026-12-08）：宿主的桌面观察只给前台应用名和窗口标题，没有窗口尺寸，
-  // 也没有全屏标记，所以判定只能自己问 Windows。探针是 lib/fsprobe/fsprobe.exe，
-  // 常驻、只吐 JSON、每次判定不占什么资源；拿不到判定时 shouldHold() 一律回 false，
-  // 不拿它卡死用户点名要的关机。
-  const fullscreenGuard = createFullscreenGuard({
-    binPath: path.join(APP_ROOT, "lib", "fsprobe", "fsprobe.exe"),
-  });
-  // 单元测试会在同一个进程里反复 apply，而探针是常驻子进程。不在这里拦住就会
-  // 每次 apply 泄一个（2026-12-08 跑 app-tool 跑出 87 个）。生产环境每次重载是
-  // 新进程，旧探针随管道关闭自己退，不需要靠这个判断。
-  const inTestProcess = Boolean(process.env.NODE_TEST_CONTEXT);
-  if (!fullscreenGuard.supported) {
-    await sdk.logger.info?.(`全屏保护在这个平台不生效：${fullscreenGuard.describe()}`);
-  } else if (inTestProcess) {
-    await sdk.logger.debug?.("全屏保护：测试进程里不启动探针");
-  } else {
-    fullscreenGuard.start();
-    // 探针起来后报一次当前判定：重载后翻日志就知道它是真的在判，还是只是没报错。
-    setTimeout(() => {
-      void sdk.logger.info?.(`全屏保护：${fullscreenGuard.describe()}`);
-    }, 3000)?.unref?.();
-  }
-  setFullscreenProbe(async () => {
-    const config = await readFullscreenGuardConfig(sdk);
-    if (!config.enabled) return null;
-    const verdict = await fullscreenGuard.shouldHold({ enabled: true });
-    return verdict.hold ? verdict.snapshot : null;
-  });
-
-  // 关机条上写着倒计时，隔一会儿对一次；没开的时候它自己什么都不做。  // 启动时立刻跑一轮，不等 12 秒：上次重载前挂过、但宿上还在的那些横幅，
+  // 关机条上写着倒计时，隔一会儿对一次；没开的时候它自己什么都不做。
+  // 启动时立刻跑一轮，不等 12 秒：上次重载前挂过、但宿上还在的那些横幅，
   // 得尽快收掉。等定时器到点的话，人就对着一条早该消失的提示发楞。
   void syncShutdownBanner();
   const shutdownBannerTimer = setInterval(() => { void syncShutdownBanner(); }, 12_000);
@@ -3680,25 +3650,6 @@ activeFusionServiceDispose = disposeFusionService;
       await sdk.storage.global.set("popupOnTopDuringFullscreen", enabled);
       await pushPopupOnTop(enabled);
       return c.json({ ok: true, enabled });
-    });
-
-    // 「全屏时先别关机」：全屏保护的总开关。关着时守门人一次也不问探针，跟没这个
-    // 功能一样（探针还在跑，只是没人问它）。读的时候顺带把当前判定给面板，
-    // 让人看得见它到底认没认出「你在全屏」。
-    app.get("/fullscreen-guard", async (c) => {
-      const config = await readFullscreenGuardConfig(sdk);
-      return c.json({
-        enabled: config.enabled,
-        supported: fullscreenGuard.supported,
-        describe: fullscreenGuard.describe(),
-      });
-    });
-    app.post("/fullscreen-guard", async (c) => {
-      let body;
-      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "参数读不出来。" }, 400); }
-      const saved = await saveFullscreenGuardConfig(sdk, { enabled: body?.enabled === true });
-      safeLog.info(`全屏保护${saved.enabled ? "打开" : "关掉"}`);
-      return c.json({ ok: true, enabled: saved.enabled });
     });
 
     // 主题深浅：界面上检测到就报上来，由这里转给球。
