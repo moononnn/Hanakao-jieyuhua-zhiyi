@@ -7,6 +7,7 @@
 - 新增「模型排序」页（2026-12-13）：拖拽调整三处顺序——供应商先后、每家供应商里模型的先后、收藏模型先后。写的是 Hana 自己的 `provider-catalog.json`（providers 键序 + models 数组序）和 `user/preferences.json`（modelFavorites 数组序）。
   - 通道：`ctx.resources.read/write/writeExpectedVersion`，所以 manifest 新声明了 `app/resources.write`（装新版会弹一次授权）。
   - 安全：写前把原文备份到 `dataDir/model-order-backups/`，带版本号写，写完读回校验，任何一步不对就用备份回滚；顺序没变时不动文件。
+  - 凭据护栏：这两个文件里存着 API Key。改顺序必须整份重写 JSON（键序就是顺序），所以加了两道闸——凭据字段（api_key / token / secret 这类）写前、新内容、写回磁盘后三段指纹必须一致；整体内容除顺序外必须完全一致，多一个字段少一个字段都拒绝写。
   - 限制：`provider-catalog.json` 若是 `HANA-SECRET-` 开头的加密封装形态，只能读不能写，页面会如实降级并说明原因。
   - 生效：宿主内存里有供应商 store 和设置缓存，**必须重启 Hana**；页面已写明重启前别在 Hana 设置里动供应商和收藏。
   - 未验：供应商列表在界面上的先后是否严格按 `providers` 键序渲染，还没有真机证据（改一次顺序重启后看一眼即可确认）；加密封装形态那一段只有单元测试，没在真机上遇到过。

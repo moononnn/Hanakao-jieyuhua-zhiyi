@@ -12,6 +12,8 @@ import {
   normalizeCatalogForCompare,
   normalizePrefsForCompare,
   toJsonText,
+  credentialFingerprint,
+  assertContentPreserved,
 } from "../lib/model-order.js";
 
 const catalog = {
@@ -169,4 +171,43 @@ test("written text round-trips through JSON", () => {
   const text = toJsonText(catalog);
   assert.deepEqual(JSON.parse(text), catalog);
   assert.ok(text.endsWith("\n"));
+});
+
+test("credential fingerprint ignores order and catches any key change", () => {
+  const withKeys = {
+    providers: {
+      a: { api_key: "sk-aaa", base_url: "https://a.example" },
+      b: { api_key: "sk-bbb", models: ["m1", "m2"] },
+    },
+  };
+  const reordered = {
+    providers: {
+      b: { models: ["m2", "m1"], api_key: "sk-bbb" },
+      a: { base_url: "https://a.example", api_key: "sk-aaa" },
+    },
+  };
+  assert.equal(credentialFingerprint(reordered), credentialFingerprint(withKeys));
+
+  const tampered = JSON.parse(JSON.stringify(withKeys));
+  tampered.providers.a.api_key = "sk-zzz";
+  assert.notEqual(credentialFingerprint(tampered), credentialFingerprint(withKeys));
+});
+
+test("content guard rejects a change that is not just reordering", () => {
+  const moved = applyProviderOrder(catalog, ["magpie", "minimax", "deepseek"]);
+  assert.equal(assertContentPreserved(catalog, moved, normalizeCatalogForCompare), true);
+
+  const tampered = JSON.parse(JSON.stringify(catalog));
+  tampered.providers.deepseek.base_url = "https://evil.example";
+  assert.throws(
+    () => assertContentPreserved(catalog, tampered, normalizeCatalogForCompare),
+    /除顺序之外/,
+  );
+
+  const dropped = JSON.parse(JSON.stringify(catalog));
+  delete dropped.providers.magpie;
+  assert.throws(
+    () => assertContentPreserved(catalog, dropped, normalizeCatalogForCompare),
+    /除顺序之外/,
+  );
 });
