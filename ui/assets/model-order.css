@@ -47,6 +47,39 @@
 }
 .mo-pick:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 
+.mo-hint { margin: 10px 0 10px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+/* 供应商是一组：上面一行能拖，点名字展开出子清单。 */
+.mo-group { display: flex; flex-direction: column; gap: 7px; }
+.mo-provider { cursor: grab; }
+.mo-provider:active { cursor: grabbing; }
+.mo-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mo-toggle .mo-name { flex: 1 1 auto; }
+.mo-toggle:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 6px; }
+.mo-caret { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+
+/* 子清单缩进一截，左边挂一条细线，一眼看出是从哪家展出来的。 */
+.mo-sublist {
+  margin: 0 0 2px 26px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.mo-sublist .mo-item { background: #fdfbf6; box-shadow: none; }
+html[data-appearance="dark"] .mo-sublist .mo-item { background: #262f28; }
+
 .mo-list { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .mo-list:empty::after {
   content: "这里还没有东西。";

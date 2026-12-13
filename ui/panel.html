@@ -887,27 +887,22 @@
                 <h2 id="order-providers-title">谁排在前面</h2>
               </div>
             </div>
+            <p class="mo-hint">拖一行换先后；点名字展开，里面的模型也能拖。</p>
             <ul class="mo-list" id="mo-providers"></ul>
           </section>
 
-          <section class="settings-section" aria-labelledby="order-models-title">
+          <section class="settings-section" id="mo-fav-section" aria-labelledby="order-favorites-title" hidden>
             <div class="section-heading">
-              <span class="section-mark" aria-hidden="true">模</span>
+              <span class="section-mark" aria-hidden="true">藏</span>
               <div>
-                <p class="eyebrow">模型</p>
-                <h2 id="order-models-title">一家里面的先后</h2>
+                <p class="eyebrow">收藏</p>
+                <h2 id="order-favorites-title">收藏里的先后</h2>
               </div>
             </div>
-            <div class="mo-picks" id="mo-picks"></div>
-            <div class="mo-block-head">
-              <h3 id="mo-models-title">模型顺序</h3>
-              <span id="mo-models-count"></span>
-            </div>
-            <ul class="mo-list" id="mo-models"></ul>
+            <ul class="mo-list" id="mo-favorites"></ul>
           </section>
 
           <div class="mo-actions">
-            <button id="mo-save" class="mo-save" type="button" disabled>记下顺序</button>
             <button id="mo-handoff" class="mo-handoff" type="button" disabled>跟伙伴说一声</button>
           </div>
           <p id="mo-status" class="mo-status" role="status" aria-live="polite"></p>

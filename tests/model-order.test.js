@@ -98,6 +98,37 @@ test("plan record keeps every provider and its model order", () => {
   assert.deepEqual(record.models.minimax, ["MiniMax-M3"]);
 });
 
+test("favorites are validated and carried into the plan record", () => {
+  const providers = providersFromCatalog(rows);
+  const favorites = [
+    { provider: "deepseek", id: "deepseek-flash" },
+    { provider: "minimax", id: "MiniMax-M3" },
+  ];
+
+  assert.throws(
+    () => validatePlan({ providers: ["deepseek", "minimax", "openai-codex-oauth"], favorites: [] }, providers, favorites),
+    /收藏数量对不上/,
+  );
+  assert.throws(
+    () => validatePlan(
+      { providers: ["deepseek", "minimax", "openai-codex-oauth"], favorites: [{ provider: "nope", id: "x" }, favorites[0]] },
+      providers,
+      favorites,
+    ),
+    /收藏里没有这一条/,
+  );
+
+  const moved = [favorites[1], favorites[0]];
+  assert.equal(validatePlan({ providers: ["deepseek", "minimax", "openai-codex-oauth"], favorites: moved }, providers, favorites), true);
+
+  const record = buildPlanRecord(providers, {
+    providers: ["deepseek", "minimax", "openai-codex-oauth"],
+    favorites: moved,
+  }, { favorites });
+  assert.deepEqual(record.favorites, moved);
+  assert.match(describePlan(record, providers), /收藏先后/);
+});
+
 test("description lists providers and only the providers with several models", () => {
   const providers = providersFromCatalog(rows);
   const record = buildPlanRecord(providers, {
