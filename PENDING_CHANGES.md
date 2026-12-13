@@ -4,14 +4,12 @@
 
 ## 待发
 
-- 新增「模型排序」页（2026-12-13）：拖拽调整三处顺序——供应商先后、每家供应商里模型的先后、收藏模型先后。写的是 Hana 自己的 `provider-catalog.json`（providers 键序 + models 数组序）和 `user/preferences.json`（modelFavorites 数组序）。
-  - 通道：`ctx.resources.read/write/writeExpectedVersion`，所以 manifest 新声明了 `app/resources.write`（装新版会弹一次授权）。
-  - 安全：写前把原文备份到 `dataDir/model-order-backups/`（供事后核对），带版本号写，写完读回校验，任何一步不对就用内存里的原文回滚；顺序没变时不动文件。
-  - 凭据护栏：这两个文件里存着 API Key。改顺序必须整份重写 JSON（键序就是顺序），所以加了两道闸——凭据字段（api_key / token / secret 这类）写前、新内容、写回磁盘后三段指纹必须一致；整体内容除顺序外必须完全一致，多一个字段少一个字段都拒绝写。
-  - 备份脱敏：`dataDir/model-order-backups/` 里的备份把凭据字段换成 `***`，回滚用内存里的原文，不靠备份。这样知意自己的目录里不会多出一份明文 Key 副本（用户打包 app-data 或传诊断包时不会跟着跑出去）。
-  - 限制：`provider-catalog.json` 若是 `HANA-SECRET-` 开头的加密封装形态，只能读不能写，页面会如实降级并说明原因。
-  - 生效：宿主内存里有供应商 store 和设置缓存，**必须重启 Hana**；页面已写明重启前别在 Hana 设置里动供应商和收藏。
-  - 未验：供应商列表在界面上的先后是否严格按 `providers` 键序渲染，还没有真机证据（改一次顺序重启后看一眼即可确认）；加密封装形态那一段只有单元测试，没在真机上遇到过。
+- 新增「模型排序」页（2026-12-13）：拖拽调整供应商先后和每家供应商里模型的先后。
+  - 分工：知意只认名字——目录来自 `sdk.models.list()`（宿主公开模型目录，不含任何 Key），拖好的顺序存 `sdk.storage.global` 的 `modelOrderPlan`，另写一份可读清单到 `dataDir/model-order-plan.json`；真正改 `provider-catalog.json` 的是对话里的伙伴，点「跟伙伴说一声」会往最新会话发一条带清单路径的消息。
+  - 为什么不让知意自己改：宿主有屏蔽清单，`provider-catalog.json` / `models.json` / `auth.json` / `users.json` 都精确列在里面，源码注释写明「外部读授权也不能覆盖这条判定：授权目录若包住 Hana home，凭证与记录器数据仍然不可读」。实测 `ctx.resources.read` 读 `provider-catalog.json` 直接 `resource_access_denied`。
+  - 所以本页不需要 `app/resources.write`，manifest 权限未变；也不会有任何 Key 经手知意。
+  - 收藏顺序这一版做不了：收藏存在 `user/preferences.json`，同样读不到，`models.list()` 也不带收藏信息。与其给个拖不动的空壳，不如不做。
+  - 未验：宿主 `providers` 的键序是否就是界面上的先后，要真机改一次、重启看一眼才能确认。
 
 ## 记着但不在待发里的
 

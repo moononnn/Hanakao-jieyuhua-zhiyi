@@ -150,6 +150,20 @@
 .mo-actions .mo-save:hover { background: #4f9c7e; }
 .mo-actions .mo-save:disabled { opacity: .45; cursor: default; background: #5dae8e; }
 .mo-actions .mo-save:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.mo-actions .mo-handoff {
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--mint-deep);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, opacity .15s ease;
+}
+.mo-actions .mo-handoff:hover { background: var(--mint); border-color: #bfd8cb; }
+.mo-actions .mo-handoff:disabled { opacity: .45; cursor: default; background: var(--surface); }
+.mo-actions .mo-handoff:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 .mo-status { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
 .mo-status[data-tone="ok"] { color: var(--mint-deep); }
 .mo-status[data-tone="warn"] { color: #b76e80; }

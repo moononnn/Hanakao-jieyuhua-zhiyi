@@ -874,10 +874,10 @@
         <section class="view" id="view-order" aria-labelledby="order-title">
           <header class="view-head">
             <h1 id="order-title">模型排序</h1>
-            <p>把常用的那家、那个模型拖到前面。三处顺序都能改，改完重启 Hana 才生效。</p>
+            <p>把常用的那家、那个模型拖到前面。这里只认名字和先后，不碰 Key；拖好记下来，再让伙伴落到 Hana 配置里。</p>
           </header>
 
-          <p class="mo-note" id="mo-note">正在读取 Hana 里的顺序…</p>
+          <p class="mo-note" id="mo-note">正在读取模型目录…</p>
 
           <section class="settings-section" aria-labelledby="order-providers-title">
             <div class="section-heading">
@@ -906,19 +906,9 @@
             <ul class="mo-list" id="mo-models"></ul>
           </section>
 
-          <section class="settings-section" aria-labelledby="order-favorites-title">
-            <div class="section-heading">
-              <span class="section-mark" aria-hidden="true">藏</span>
-              <div>
-                <p class="eyebrow">收藏</p>
-                <h2 id="order-favorites-title">收藏里的先后</h2>
-              </div>
-            </div>
-            <ul class="mo-list" id="mo-favorites"></ul>
-          </section>
-
           <div class="mo-actions">
-            <button id="mo-save" class="mo-save" type="button" disabled>保存顺序</button>
+            <button id="mo-save" class="mo-save" type="button" disabled>记下顺序</button>
+            <button id="mo-handoff" class="mo-handoff" type="button" disabled>跟伙伴说一声</button>
           </div>
           <p id="mo-status" class="mo-status" role="status" aria-live="polite"></p>
         </section>

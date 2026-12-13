@@ -1,11 +1,11 @@
 // 模型排序页的前端。
 //
-// 三块清单共用一套拖拽：供应商先后、某一家里的模型先后、收藏的先后。
+// 两张清单共用一套拖拽：供应商先后、某一家里的模型先后。
 // 拖拽用原生 HTML5 draggable，只在同一张清单内生效；触屏拖不动，所以每行右边
 // 还留了一对上下移按钮兜底，两边改的是同一个数组，不会各说各话。
 //
-// 这里不判断「能不能改」——那是后端读文件后回的 writable/format。页面只负责：
-// 不能改就把原因摆出来、把保存按钮关掉，不假装能改。
+// 这一页只认名字和先后：数据来自宿主的公开模型目录，不含任何 Key；拖完记进知意
+// 自己的存储，再由「跟伙伴说一声」把清单交给对话里的伙伴去改 Hana 配置文件。
 
 import { hana } from './sdk.js';
 
@@ -20,8 +20,8 @@ function init() {
     models: view.querySelector('#mo-models'),
     modelsTitle: view.querySelector('#mo-models-title'),
     modelsCount: view.querySelector('#mo-models-count'),
-    favorites: view.querySelector('#mo-favorites'),
     save: view.querySelector('#mo-save'),
+    handoff: view.querySelector('#mo-handoff'),
     status: view.querySelector('#mo-status'),
   };
 
@@ -29,11 +29,12 @@ function init() {
     loaded: false,
     loading: false,
     saving: false,
-    writable: false,
+    dirty: false,
     providers: [],
     modelsOrder: {},
-    favorites: [],
     active: '',
+    planPath: '',
+    savedAt: '',
   };
 
   function setStatus(text, tone = '') {
@@ -42,9 +43,15 @@ function init() {
     els.status.dataset.tone = tone;
   }
 
+  function paintButtons() {
+    if (els.save) els.save.disabled = state.saving || !state.dirty;
+    // 「说一声」只在已经记下过顺序之后才亮：没记下的东西没得交给谁。
+    if (els.handoff) els.handoff.disabled = state.saving || !state.savedAt;
+  }
+
   function markDirty() {
-    // 没动过就别让保存按钮亮着：它亮了就暗示「这里有东西等你确认」。
-    if (els.save) els.save.disabled = !state.writable || state.saving || !state.dirty;
+    state.dirty = true;
+    paintButtons();
   }
 
   /* ── 拖拽 ── */
@@ -93,13 +100,12 @@ function init() {
   }
 
   /* ── 渲染 ── */
-  function rowHtml({ index, key, title, sub, tag, extra = '' }) {
+  function rowHtml({ index, key, title, sub, tag }) {
     return `<li class="mo-item" draggable="true" tabindex="0" data-key="${escapeAttr(key)}">`
       + '<span class="mo-grip" aria-hidden="true">⁞⁞</span>'
       + `<span class="mo-index">${index}</span>`
       + `<span class="mo-name">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>`
       + (tag ? `<span class="mo-tag">${escapeHtml(tag)}</span>` : '')
-      + extra
       + '<span class="mo-move">'
       + '<button type="button" data-move="up" title="上移" aria-label="上移">↑</button>'
       + '<button type="button" data-move="down" title="下移" aria-label="下移">↓</button>'
@@ -146,32 +152,14 @@ function init() {
     paintMoveButtons(els.models);
   }
 
-  function favoriteKey(item) {
-    // 用 JSON 编一份 key 放 data-key：provider 和模型 id 都可能是中文或带符号，
-    // 拿控制字符拼字符串放进 HTML 属性会被浏览器截掉，拖拽就对不上了。
-    return JSON.stringify([item.provider, item.id]);
-  }
-
-  function renderFavorites() {
-    els.favorites.innerHTML = state.favorites.map((item, i) => rowHtml({
-      index: i + 1,
-      key: favoriteKey(item),
-      title: item.modelName,
-      sub: [item.label, item.channel].filter(Boolean).join(' · '),
-      tag: item.known ? '' : '已不在目录里',
-    })).join('');
-    paintMoveButtons(els.favorites);
-  }
-
   function paintMoveButtons(listEl) {
     const items = [...listEl.querySelectorAll('.mo-item')];
     items.forEach((item, i) => {
       const up = item.querySelector('[data-move="up"]');
       const down = item.querySelector('[data-move="down"]');
-      if (up) up.disabled = i === 0 || !state.writable;
-      if (down) down.disabled = i === items.length - 1 || !state.writable;
-      if (state.writable) item.setAttribute('draggable', 'true');
-      else item.setAttribute('draggable', 'false');
+      if (up) up.disabled = i === 0 || state.saving;
+      if (down) down.disabled = i === items.length - 1 || state.saving;
+      item.setAttribute('draggable', state.saving ? 'false' : 'true');
     });
   }
 
@@ -180,29 +168,18 @@ function init() {
     state.providers = keys.map((id) => byId.get(id)).filter(Boolean);
     renderProviders();
     renderPicks();
-    state.dirty = true;
     markDirty();
   }
 
   function applyModels(keys) {
     state.modelsOrder[state.active] = keys;
     renderModels();
-    state.dirty = true;
-    markDirty();
-  }
-
-  function applyFavorites(keys) {
-    const byKey = new Map(state.favorites.map((item) => [favoriteKey(item), item]));
-    state.favorites = keys.map((key) => byKey.get(key)).filter(Boolean);
-    renderFavorites();
-    state.dirty = true;
     markDirty();
   }
 
   /* ── 交互绑定 ── */
   enableDrag(els.providers, applyProviders);
   enableDrag(els.models, applyModels);
-  enableDrag(els.favorites, applyFavorites);
 
   function bindMove(listEl, onApply) {
     listEl.addEventListener('click', (event) => {
@@ -222,7 +199,6 @@ function init() {
 
   bindMove(els.providers, applyProviders);
   bindMove(els.models, applyModels);
-  bindMove(els.favorites, applyFavorites);
 
   els.picks.addEventListener('click', (event) => {
     const button = event.target.closest('[data-pick]');
@@ -239,30 +215,28 @@ function init() {
     for (const item of state.providers) {
       state.modelsOrder[item.id] = item.models.map((model) => model.id);
     }
-    state.favorites = Array.isArray(payload.favorites) ? payload.favorites : [];
-    state.writable = payload.writable === true;
+    state.savedAt = typeof payload.savedAt === 'string' ? payload.savedAt : '';
+    state.planPath = typeof payload.planPath === 'string' ? payload.planPath : '';
     if (!state.providers.some((item) => item.id === state.active)) {
       state.active = state.providers[0]?.id || '';
     }
     if (els.note) {
-      els.note.innerHTML = state.writable
-        ? '只调先后，Key、地址、协议一个字都不改：备份里的 Key 是遮住的，写完还会把文件读回来核一遍凭据指纹。'
-          + '这三处顺序存在 Hana 自己的配置文件里，改完要<strong>重启 Hana</strong> 才认。'
-          + '重启之前别在 Hana 设置里动供应商或收藏星标，不然会把这边的改动冲掉。'
-        : escapeHtml(payload.reason || '这台机器上改不了顺序。');
+      els.note.innerHTML = state.providers.length
+        ? '这里只认名字和先后，读的是 Hana 公开的模型目录，不碰任何 Key。'
+          + '拖好点「记下顺序」，再点「跟伙伴说一声」，让 ta 去改配置——改完要<strong>重启 Hana</strong> 才生效。'
+        : 'Hana 里还没有可用的模型。先去设置里配好供应商再来。';
     }
     renderProviders();
     renderPicks();
     renderModels();
-    renderFavorites();
     state.dirty = false;
-    if (els.save) els.save.disabled = !state.writable;
+    paintButtons();
   }
 
   async function load() {
     if (state.loading) return;
     state.loading = true;
-    setStatus('正在读 Hana 里的顺序…');
+    setStatus('正在读模型目录…');
     try {
       const response = await hana.api.fetch('/model-order');
       const payload = await response.json().catch(() => null);
@@ -270,8 +244,7 @@ function init() {
         throw new Error(payload?.error || `读取失败（${response.status}）`);
       }
       adopt(payload);
-      state.loaded = true;
-      setStatus(state.writable ? '拖一拖就能改，改完点下面的保存。' : '');
+      setStatus(state.savedAt ? '上次记过的顺序已经套上了，接着拖就行。' : '拖一拖就能排，排完点「记下顺序」。');
     } catch (error) {
       setStatus(String(error?.message || error), 'warn');
     } finally {
@@ -280,50 +253,70 @@ function init() {
   }
 
   async function save() {
-    if (!state.writable || state.saving) return;
+    if (state.saving) return;
     state.saving = true;
-    if (els.save) els.save.disabled = true;
-    setStatus('正在写入…');
+    paintButtons();
+    setStatus('正在记下顺序…');
     const body = {
       providers: state.providers.map((item) => item.id),
       models: state.modelsOrder,
-      favorites: state.favorites.map((item) => ({ provider: item.provider, id: item.id })),
     };
     try {
-      const response = await hana.api.fetch('/model-order/apply', {
+      const response = await hana.api.fetch('/model-order/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload?.ok) {
-        throw new Error(payload?.error || `保存失败（${response.status}）`);
+        throw new Error(payload?.error || `没记下来（${response.status}）`);
       }
       adopt(payload);
-      if (payload.wrote) {
-        setStatus(`${payload.message}。重启前别在 Hana 设置里动供应商和收藏。`, 'ok');
-      } else {
-        setStatus(payload.message || '顺序没变，没有动文件。');
-      }
+      setStatus(
+        payload.planPath
+          ? `记下了。清单在 ${payload.planPath}，点「跟伙伴说一声」让 ta 去改配置。`
+          : '记下了。清单没能写到文件，跟伙伴说一声时把顺序念给 ta 也行。',
+        'ok',
+      );
     } catch (error) {
       setStatus(String(error?.message || error), 'warn');
     } finally {
       state.saving = false;
-      markDirty();
+      paintButtons();
+    }
+  }
+
+  async function handoff() {
+    if (state.saving || !state.savedAt) return;
+    state.saving = true;
+    paintButtons();
+    setStatus('正在跟伙伴说…');
+    try {
+      const response = await hana.api.fetch('/model-order/handoff', { method: 'POST' });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.ok) {
+        throw new Error(payload?.error || `没说出去（${response.status}）`);
+      }
+      setStatus('说了。等 ta 改完配置，重启 Hana 就按新顺序来了。', 'ok');
+    } catch (error) {
+      setStatus(String(error?.message || error), 'warn');
+    } finally {
+      state.saving = false;
+      paintButtons();
     }
   }
 
   els.save?.addEventListener('click', save);
+  els.handoff?.addEventListener('click', handoff);
 
-  // 切到这一页才去读文件：平时不碰宿主配置，也不拖慢面板打开。
+  // 切到这一页才去拉目录：平时不打宿主的模型接口，也不拖慢面板打开。
   window.addEventListener('zhiyi:view-change', (event) => {
     if (event.detail?.view === 'order' && !state.loaded) load();
   });
   if (view.classList.contains('on')) load();
 
-  // 第一次进来可能这个事件已经发过了，兜一层：页签点开时再看一眼。
   document.addEventListener('click', (event) => {
-    if (event.target.closest('.rail-item[data-view="order"], button[data-view="order"]') && !state.loaded) load();
+    if (event.target.closest('button[data-view="order"]') && !state.loaded) load();
   });
 }
 
