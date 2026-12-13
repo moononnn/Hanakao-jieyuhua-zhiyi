@@ -14,6 +14,7 @@ import {
   toJsonText,
   credentialFingerprint,
   assertContentPreserved,
+  redactCredentials,
 } from "../lib/model-order.js";
 
 const catalog = {
@@ -191,6 +192,22 @@ test("credential fingerprint ignores order and catches any key change", () => {
   const tampered = JSON.parse(JSON.stringify(withKeys));
   tampered.providers.a.api_key = "sk-zzz";
   assert.notEqual(credentialFingerprint(tampered), credentialFingerprint(withKeys));
+});
+
+test("redaction masks credentials and leaves everything else readable", () => {
+  const source = {
+    providers: {
+      deepseek: { api_key: "sk-secret", base_url: "https://api.deepseek.com", api: "openai-responses" },
+      magpie: { api_key: "sk-local-proxy", base_url: "http://127.0.0.1:3425/v1" },
+    },
+  };
+  const masked = redactCredentials(source);
+  assert.equal(masked.providers.deepseek.api_key, "***");
+  assert.equal(masked.providers.magpie.api_key, "***");
+  assert.equal(masked.providers.deepseek.base_url, "https://api.deepseek.com");
+  assert.equal(masked.providers.deepseek.api, "openai-responses");
+  // 原对象不能被改：脱敏只用于落盘备份。
+  assert.equal(source.providers.deepseek.api_key, "sk-secret");
 });
 
 test("content guard rejects a change that is not just reordering", () => {

@@ -246,7 +246,7 @@ function init() {
     }
     if (els.note) {
       els.note.innerHTML = state.writable
-        ? '只调先后，Key、地址、协议一个字都不改：写之前先备份，写完还会把文件读回来核一遍凭据指纹。'
+        ? '只调先后，Key、地址、协议一个字都不改：备份里的 Key 是遮住的，写完还会把文件读回来核一遍凭据指纹。'
           + '这三处顺序存在 Hana 自己的配置文件里，改完要<strong>重启 Hana</strong> 才认。'
           + '重启之前别在 Hana 设置里动供应商或收藏星标，不然会把这边的改动冲掉。'
         : escapeHtml(payload.reason || '这台机器上改不了顺序。');
