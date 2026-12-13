@@ -12,6 +12,7 @@
   - 只排对话模型：`NON_CHAT_RE`（ask-model）加向量名缩写（bge/gte/m3e/e5）一起筛，语音、ASR、向量、生图不上屏；整家都是语音的供应商也不显示。被藏起来的不丢——写回清单时按原顺序接在对话模型后面，`buildPlanRecord` 的测试覆盖了这条。
   - 修：保存成功后组装回包时 `payloadOf` 拿不到 favorites 会抛 `reading 'items'/'chatItems'`，页面显示「没记下来」。现在 `payloadOf` 对 favorites 全程可选链，路由也把 favorites 一起传回去，另加两条回归测试。
   - 未验：宿主 `providers` 的键序是否就是界面上的先后，要真机改一次、重启看一眼才能确认。
+  - 待核：`models.list()` 给的 provider id 与 `provider-catalog.json` 的键不是同一套（实测清单里是 `openai-codex`，catalog 里是 `openai-codex-oauth`；`long cat` 在 catalog 里叫 `langcat`）。所以清单新增 `details`（id → label + channel），伙伴写回时靠它对名字，不光凭 id 猜。
 
 ## 记着但不在待发里的
 

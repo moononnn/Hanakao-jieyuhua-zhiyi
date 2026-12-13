@@ -98,6 +98,9 @@ test("plan record keeps every provider and its model order", () => {
   assert.deepEqual(record.models.deepseek, ["deepseek-v4-pro", "deepseek-flash"]);
   // 没提交的供应商用目录里的原顺序补上，不能缺。
   assert.deepEqual(record.models.minimax, ["MiniMax-M3"]);
+  // 清单里要带能看懂的名字：provider id 与配置文件里的键未必一致。
+  assert.equal(record.details.deepseek.label, "DeepSeek");
+  assert.deepEqual(Object.keys(record.details), record.providers);
 });
 
 test("favorites are validated and carried into the plan record", () => {
