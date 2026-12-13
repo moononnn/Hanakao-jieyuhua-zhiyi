@@ -75,6 +75,7 @@ import { registerMarketRoutes } from "./lib/market-review.js";
 // Hana 更新手记：只读官方 release 说明，挑成卡片，能追问。不读宿主应用文件、不下载安装包。
 import { registerHandbookRoutes } from "./lib/handbook-routes.js";
 import { registerQuickNotesRoutes } from "./lib/quick-notes-routes.js";
+import { registerModelOrderRoutes } from "./lib/model-order-routes.js";
 import {
   maskCustomModelConfig,
   mergeCustomModelConfig,
@@ -3322,6 +3323,7 @@ activeFusionServiceDispose = disposeFusionService;
     registerMarketRoutes(app, sdk, createMarketCatalog(sdk));
     registerHandbookRoutes(app, sdk);
     registerQuickNotesRoutes(app, sdk);
+    registerModelOrderRoutes(app, sdk);
 
     app.get("/permission-status", async (c) => {
       try {

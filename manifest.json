@@ -25,7 +25,8 @@
     "app/ui.open-external",
     "app/ui.clipboard-write",
     "app/environments.manage",
-    "app/resources.read"
+    "app/resources.read",
+    "app/resources.write"
   ],
   "network": {
     "allowedHosts": [
