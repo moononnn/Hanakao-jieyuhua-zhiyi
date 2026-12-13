@@ -4,17 +4,13 @@
 
 ## 待发
 
-- 新增「模型排序」页（2026-12-13）：拖拽调整供应商先后、每家供应商里模型的先后，以及收藏模型的先后。
-  - 分工：知意只认名字——目录来自 `sdk.models.list()`（宿主公开模型目录，不含任何 Key），拖好的顺序存 `sdk.storage.global` 的 `modelOrderPlan`，另写一份可读清单到 `dataDir/model-order-plan.json`；真正改 `provider-catalog.json` / `preferences.json` 的是对话里的伙伴，点「跟伙伴说一声」会往最新会话发一条带清单路径的消息（按钮下有这行说明）。
-  - 为什么不让知意自己改：宿主有屏蔽清单，`provider-catalog.json` / `models.json` / `auth.json` / `users.json` 都精确列在里面，源码注释写明「外部读授权也不能覆盖这条判定：授权目录若包住 Hana home，凭证与记录器数据仍然不可读」。实测 `ctx.resources.read` 读 `provider-catalog.json` 直接 `resource_access_denied`。
-  - 所以本页不需要 `app/resources.write`，manifest 权限未变；也不会有任何 Key 经手知意。
-  - 收藏只读不写：走 `resources.read` 读 `user/preferences.json` 的 `modelFavorites`，读不到就把收藏块收起来并把原因写在页面上，不拿空列表冒充「没收藏过」。
-  - 只排对话模型：`NON_CHAT_RE`（ask-model）加向量名缩写（bge/gte/m3e/e5）一起筛，语音、ASR、向量、生图不上屏；整家都是语音的供应商也不显示。被藏起来的不丢——写回清单时按原顺序接在对话模型后面，`buildPlanRecord` 的测试覆盖了这条。
-  - 修：保存成功后组装回包时 `payloadOf` 拿不到 favorites 会抛 `reading 'items'/'chatItems'`，页面显示「没记下来」。现在 `payloadOf` 对 favorites 全程可选链，路由也把 favorites 一起传回去，另加两条回归测试。
-  - 未验：宿主 `providers` 的键序是否就是界面上的先后，要真机改一次、重启看一眼才能确认。
-  - 待核：`models.list()` 给的 provider id 与 `provider-catalog.json` 的键不是同一套（实测清单里是 `openai-codex`，catalog 里是 `openai-codex-oauth`；`long cat` 在 catalog 里叫 `langcat`）。所以清单新增 `details`（id → label + channel），伙伴写回时靠它对名字，不光凭 id 猜。
+- （空）
 
 ## 记着但不在待发里的
+
+- ~~模型排序页~~（2026-12-13 已撤）：`lib/model-order.js`、`lib/model-order-routes.js`、`ui/assets/model-order.js`、`ui/assets/model-order.css`、`tests/model-order.test.js`，以及 `index.js` 的注册、`panel.html` 的视图与样式与脚本、`nav.html` / `permission-panel.html` 的入口均已删除；`ask-model.js` 的 `NON_CHAT_RE` 还原为非导出。运行数据也清了：`app-data/jiegehua-zhiyi/model-order-plan.json` 删除，`storage/global.json` 的 `modelOrderPlan` 键删除（备份 `global.json.bak-remove-model-order-20261213`）。
+  - 撤掉的原因：宿主把 `provider-catalog.json`、`preferences.json` 划进屏蔽名单，App 拿不到写权限；改用「通知对话里的伙伴去改」这条路，在分享版里对别人不成立——别人的知意点了按钮，得有一个活着的会话、且那个会话的伙伴愿意改宿主配置，等于为看不到效果的功能开一个改配置的口子。
+  - 如果以后还想做，只剩一种能分享的形态：只排知意自己的模型选择顺序，不碰宿主配置。
 
 - ~~输入框图片放大只下了 UI~~（已清）：`index.js` 的 `/input-zoom` 三条路由、`lib/input-zoom.js`、`assets/install-input-zoom.ps1`、`assets/input-zoom-script.js`、`tests/input-zoom-install.test.js` 均已删除。一点即压撤掉之后，仓库里再没有需要 `-ExecutionPolicy Bypass` 跑的外部脚本，`.gitattributes` 随之删除；还会 spawn `powershell` 的只剩 `lib/crypto.js` 那两条 `-Command`（不经过脚本文件，不涉行尾转换）。
 - 发布包里的 `sdk/` 只带真实 import 的 5 个文件（server-client / bus-requests / model-stream / sdk-error / rpc-error），与仓库跟踪范围一致；宿主升级 SDK 时要手工同步这 5 个，否则会悄悄落后于宿主版本。整箱备份在本机工作台外的备份目录。
