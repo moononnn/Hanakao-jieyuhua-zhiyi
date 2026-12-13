@@ -11,6 +11,8 @@ import {
   describePlan,
   handoffMessage,
   planFilePath,
+  chatOnlyFavorites,
+  payloadOf,
 } from "../lib/model-order.js";
 
 const rows = [
@@ -129,6 +131,33 @@ test("favorites are validated and carried into the plan record", () => {
   assert.match(describePlan(record, providers), /收藏先后/);
 });
 
+test("voice, asr and embedding models are kept out of the sortable list", () => {
+  const items = [
+    { provider: "deepseek", id: "deepseek-flash" },
+    { provider: "volcengine-speech", id: "seed-asr-2.0-streaming" },
+    { provider: "minimax-voice", id: "speech-2.8-hd" },
+    { provider: "siliconflow", id: "BAAI/bge-m3" },
+    { provider: "openai", id: "gpt-6-luna" },
+  ];
+  assert.deepEqual(chatOnlyFavorites(items).map((item) => item.id), ["deepseek-flash", "gpt-6-luna"]);
+});
+
+test("non-chat favorites keep their place after the sortable ones", () => {
+  const providers = providersFromCatalog(rows);
+  const all = [
+    { provider: "deepseek", id: "deepseek-flash" },
+    { provider: "volcengine-speech", id: "seed-asr-2.0-streaming" },
+    { provider: "minimax", id: "MiniMax-M3" },
+  ];
+  // 页面只提交对话模型的新顺序。
+  const record = buildPlanRecord(providers, {
+    providers: ["deepseek", "minimax", "openai-codex-oauth"],
+    favorites: [all[2], all[0]],
+  }, { favorites: all });
+
+  assert.deepEqual(record.favorites.map((item) => item.id), ["MiniMax-M3", "deepseek-flash", "seed-asr-2.0-streaming"]);
+});
+
 test("description lists providers and only the providers with several models", () => {
   const providers = providersFromCatalog(rows);
   const record = buildPlanRecord(providers, {
@@ -155,4 +184,30 @@ test("handoff message names the file and forbids touching credentials", () => {
 test("plan file path is built from the app data dir", () => {
   assert.equal(planFilePath("D:/data"), path.join("D:/data", "model-order-plan.json"));
   assert.equal(planFilePath(""), "");
+});
+
+// 保存成功的回包里没带 favorites（当时拿不到），页面以前就是在这里炸的。
+test("payload survives a missing favorites block", () => {
+  const providers = providersFromCatalog(rows);
+  const payload = payloadOf({ providers, saved: null, planPath: "" });
+  assert.equal(payload.ok, true);
+  assert.deepEqual(payload.favorites, []);
+  assert.equal(payload.favoritesError, "");
+  assert.equal(payload.providers.length, 3);
+});
+
+test("payload hides voice-only providers and non-chat models", () => {
+  const providers = providersFromCatalog([
+    ...rows,
+    { provider: "volcengine-speech", id: "seed-asr-2.0-streaming" },
+    { provider: "siliconflow", id: "BAAI/bge-m3" },
+    { provider: "siliconflow", id: "qwen4-max" },
+  ]);
+  const payload = payloadOf({
+    providers,
+    favorites: { items: [], chatItems: [{ provider: "deepseek", id: "deepseek-flash" }], error: "" },
+  });
+  assert.deepEqual(payload.providers.map((item) => item.id), ["deepseek", "minimax", "openai-codex-oauth", "siliconflow"]);
+  assert.deepEqual(payload.providers.at(-1).models.map((model) => model.id), ["qwen4-max"]);
+  assert.deepEqual(payload.favorites.map((item) => item.id), ["deepseek-flash"]);
 });
