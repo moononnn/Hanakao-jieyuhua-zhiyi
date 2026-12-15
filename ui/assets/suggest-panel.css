@@ -1,19 +1,20 @@
 /* 输入框上方的知意面板。
-   共用已确认的暖奶油底、苔绿主色与暖灰绿正文，樱花粉只作状态点缀；
+   配色跟着 Hana 当前内置主题走（suggest-theme.js 把宿主变量换算成下面的面板变量），
+   拿不到宿主主题时兜底回原暖奶油底、苔绿主色与暖灰绿正文，樱花粉只作状态点缀；
    标题用霞鹜文楷（随包内嵌，不依赖外部字体链接）；
    圆角跟着尺寸分档（小控件 8、中等 12、卡片 14、胶囊给内容长短不一的标签）；
-   按钮三档音量：主=实心苔绿、次=浅苔色底主色字、三=纯文字 hover 才有底。 */
+   按钮三档音量：主=实心主色、次=浅主色底主色字、三=纯文字 hover 才有底。 */
 @font-face {
   font-family: 'LXGW WenKai';
   src: url('./fonts/lxgw-wenkai.woff2') format('woff2');
   font-display: swap;
 }
 
-/* 输入框面板共用 B 暖奶油色板。也在 .panel 上声明，隔离后加载的
-   宿主主题同名根变量；宿主仍通过 data-appearance 决定深浅。 */
-:root,
-.panel {
-  color-scheme: light;
+/* 输入框面板的兜底色板（原 B 暖奶油）。
+   真正生效的配色在 suggest-theme.js 里从宿主主题变量换算，写回 <html> 行内；
+   这里的值在拿不到宿主主题时（本地预览、静态页）兜底，所以用 :where 把特异性降到 0，
+   后加载的宿主主题 :root 变量（--bg 等）永远压得住它。 */
+:where(:root) {
   --primary: #7b9273;
   --primary-deep: #607b65;
   --primary-ink: #f7f9f4;
@@ -25,15 +26,17 @@
   --ink: #455246;
   --muted: #66715f;
   --line: #e5ddc9;
-  --shadow: 0 1px 2px rgba(69, 82, 70, .06);
+  --panel-shadow: 0 1px 2px rgba(69, 82, 70, .06);
   /* 提醒色：只用在「关机前存好别的东西」这类不可逆提醒上，
-     跟主色（绿）区分开，免得被当成普通说明跳过。 */
+     跟主色区分开，免得被当成普通说明跳过。 */
   --warn: #b8730b;
 }
 
-html[data-appearance="dark"],
-html[data-appearance="dark"] .panel {
-  color-scheme: dark;
+:root { color-scheme: light; }
+
+html[data-appearance="dark"] { color-scheme: dark; }
+
+:where(html[data-appearance="dark"]) {
   --primary: #7f9f86;
   --primary-deep: #7f9f86;
   --primary-ink: #141b15;
@@ -45,7 +48,7 @@ html[data-appearance="dark"] .panel {
   --ink: #e8e5da;
   --muted: #a7ae9d;
   --line: #3a4238;
-  --shadow: none;
+  --panel-shadow: none;
   --warn: #e0a341;
 }
 
@@ -285,7 +288,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
   transition: border-color .15s ease, opacity .15s ease;
 }
 
@@ -364,7 +367,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   background: var(--card);
   color: var(--primary-deep);
   font-weight: 600;
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
 }
 
 /* ── 小工具：入口格子 ── */
@@ -389,7 +392,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   font: inherit;
   text-align: left;
   cursor: pointer;
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
   transition: border-color 140ms ease-out, background-color 140ms ease-out, transform 140ms ease-out;
 }
 
@@ -524,7 +527,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--card);
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
 }
 
 .voice-copy { min-width: 0; flex: 1 1 auto; }
@@ -577,7 +580,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
 }
 
 .reader-kicker {
@@ -674,7 +677,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
 }
 
 .voice-player audio { display: none; }
@@ -836,7 +839,7 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   line-height: 1.85;
   resize: vertical;
   outline: none;
-  box-shadow: var(--shadow);
+  box-shadow: var(--panel-shadow);
 }
 
 .polish-input:focus { border-color: var(--primary); background: var(--primary-soft); }

@@ -3,9 +3,12 @@ import { activeTimingIndex, buildReaderSegments, formatTimeLabel } from './voice
 import { buildPolishRequest, normalizePolishSuggestions, polishStatusText } from './polish-draft.js';
 import { initQuickNotes } from './quick-notes.js';
 import { followHostTheme } from './theme-report.js';
+import { followPanelPalette } from './suggest-theme.js';
 
-// 跟着宿主的深浅走，顺手把深浅报给 App（它再转给传音樱）。
+// 跟着宿主的深浅走，顺手把深浅报给 App（它再转给传音樱）；
+// 面板的整套配色也跟着宿主当前主题（内置主题色）换算。
 followHostTheme();
+followPanelPalette();
 
 const list = document.getElementById('list');
 const empty = document.getElementById('empty');

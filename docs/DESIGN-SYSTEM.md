@@ -27,7 +27,7 @@
 
 下面几套是历史现状，只属于各自那一页，新页面不许再开第六套：
 
-- `ui/assets/suggest-panel.css`：米黄纸色 + 橄榄绿，推荐面板专用。
+- `ui/assets/suggest-panel.css`：输入框快捷面板专用。整套色板由 `ui/assets/suggest-theme.js` 按 Hana 当前内置主题换算（`--primary` / `--card` / `--ink` 等）；拿不到宿主主题时才落到原米黄纸色 + 橄榄绿兜底。
 - `ui/assets/market.css`：`--radar-*`，应用雷达专用。
 - `ui/assets/handbook.css`：`--hb-*`，应用手记专用。
 - `ui/assets/quick-notes.css`：不定义色值，全部继承宿主变量。

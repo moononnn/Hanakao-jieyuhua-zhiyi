@@ -20,7 +20,7 @@
   --notes-line: var(--line);
   --notes-muted: var(--muted);
   --notes-warn: var(--warn);
-  --notes-shadow: var(--shadow);
+  --notes-shadow: var(--panel-shadow);
   color-scheme: inherit;
 
   display: flex;

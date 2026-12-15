@@ -415,7 +415,7 @@ test("同一个市场提交再打开只问一次主分支，不再重下三份�
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyi-catalog-disk-"));
   t.after(() => {
     resetPendingCacheForTest(); resetCatalogCacheForTest();
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
   const routes = mainRoutes({ items: [indexItem("alpha")], regs: [["alpha", "o/alpha"]], apprs: [["alpha", "v1.0.0", sha("alpha")]] });
   const { sdk, calls } = createSdk({ routes });
@@ -443,7 +443,7 @@ test("同一个市场提交再打开只问一次主分支，不再重下三份�
 
 test("扫过的申请落盘，再扫同一个 head 不再重下审批表", async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyi-catalog-cache-"));
-  t.after(() => { resetPendingCacheForTest(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  t.after(() => { resetPendingCacheForTest(); fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
   const routes = {
     ...mainRoutes({ items: [], regs: [], apprs: [], pulls: [pull(21, HEAD, BASE)] }),
     ...pullRoutes(21, {
