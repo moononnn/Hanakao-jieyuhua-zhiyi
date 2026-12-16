@@ -11,7 +11,7 @@
   - 删除分组：候选每行右侧带 `×`（`.notes-group-remove`），点了不直接删，先把那行变成确认条「删掉「xx」？组内笔记变未分组」+「删除 / 取消」（Esc 或点外面也取消）。确认后走新接口 `POST /quick-notes/delete-group` → 后端 `removeGroup` 把组内笔记的 `group` 清空、`revision`+1、`updatedAt` 更新，正文/置顶/处理状态/发送状态都不动，整批一次落盘，返回全部 items；控制器同步清掉当前分组筛选、把未保存编辑稿里的同名分组清掉并追上版本。状态行提示「已删掉分组「xx」，n 条笔记移出该分组。」不升数据版本，不改存储结构。
   - 删单条：详情页底部右侧新增「删除」（`.notes-delete-trigger`，悬停亮警色），点了就地变确认行「删掉这条？」+「删除 / 取消」（Esc 取消），确认后走新接口 `POST /quick-notes/delete`（带 id + revision）→ 后端 `removeItem` 按版本号删掉这条并整批落盘，返回剩余 items；控制器移除该条与编辑稿、收起详情、清掉展开态并写回草稿。正在发送（sending）时按钮禁用并提示「正在发送，等结果出来再删」，后端也会拒（`delivery_locked` 409）；结果未确认（uncertain）的允许确认后删除；版本冲突时带回最新条目、不删列表。不改存储结构。
   - 定向测试：`node --test tests/quick-notes-ui.test.js tests/quick-notes.test.js tests/suggest-panel-ui.test.js tests/dark-theme.test.js tests/ui-consistency.test.js` 72 项全过；`node tests/helpers/quick-notes-browser.mjs` 18 组假宿主检查通过；临时假宿主探针实测详情删除按钮、就地确认/取消/真删、发送中禁用并截图看过详情与确认行（探针已删）。未验：真实宿主面板里点删除确认的手感。
-- 输入框面板标题图标（未发布）：内联手画 SVG 换成生图素材抠的透明底 PNG `ui/assets/brand-flower.png`（118×128，樱桃花 + 苔绿茎叶，奶油暖底适配），HTML 改 `<img class="brand-mark">`，CSS `.brand-mark` 改 19×21（与 15.5px 标题字和行高更压得住，作者嫌 24×26 头重）、`object-fit: contain`；其余 title/brand-mark.svg 未动。`tests/suggest-panel-ui.test.js` 新增 1 项守护，定向 49 项全过。
+- 输入框面板标题图标（未发布）：内联手画 SVG 换成生图素材抠的透明底 PNG `ui/assets/brand-flower.png`。第一版花太大、叶太小显得头重脚轻，按作者反馈用图生图重做了比例均衡的小花枝（花朵缩小、茎加长、两三片大叶），裁成 84×128 透明底 PNG；HTML 改 `<img class="brand-mark" width="16" height="24">`，CSS `.brand-mark` 改 `width: auto; height: 24px; object-fit: contain`；其余 title/brand-mark.svg 未动。`tests/suggest-panel-ui.test.js` 新增 1 项守护。
 
 ## 记着但不在待发里的
 
