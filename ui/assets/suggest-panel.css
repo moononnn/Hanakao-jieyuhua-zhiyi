@@ -100,7 +100,8 @@ html, body {
    只给右侧动作加外边距、不动 .head 的内边距：头部那条分隔线还得通栏。 */
 .head-actions { display: flex; align-items: center; gap: 4px; flex: none; margin-right: 32px; }
 
-.brand-mark { width: 26px; height: 14px; color: var(--primary-deep); flex: 0 0 auto; }
+/* 标题旁的小花：生图素材抠成透明底的 PNG（brand-flower.png，118×128），别再手画 SVG。 */
+.brand-mark { display: block; width: 24px; height: 26px; object-fit: contain; flex: 0 0 auto; }
 
 .brand-name {
   font-family: 'LXGW WenKai', 'KaiTi', '楷体', serif;
