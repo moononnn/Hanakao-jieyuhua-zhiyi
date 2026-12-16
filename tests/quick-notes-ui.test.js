@@ -249,14 +249,22 @@ test("焦点环往内收：新建区 overflow:hidden 不裁掉输入框与分组
   assert.match(html, /<style data-notes-layout>[\s\S]*outline-offset: -2px/);
 });
 
-test("分组框可选已有分组：新建与编辑共用候选，记过的分组自动进来", async () => {
+test("分组候选改为自绘菜单：不用原生 datalist，新建与编辑共用 combobox 接线", async () => {
   const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
   const ui = await readFile(new URL("../ui/assets/quick-notes.js", import.meta.url), "utf8");
-  assert.match(html, /id="notes-group"[^>]*list="notes-group-options"/);
-  assert.match(html, /<datalist id="notes-group-options"><\/datalist>/);
-  assert.match(ui, /group\.setAttribute\("list", "notes-group-options"\)/);
-  assert.match(ui, /groupOptions\.replaceChildren\(\)/);
-  assert.match(ui, /groupOptions\.append\(suggestion\)/);
+  const css = await readFile(new URL("../ui/assets/quick-notes.css", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /<datalist|notes-group-options/);
+  assert.doesNotMatch(ui, /datalist|notes-group-options/);
+  assert.match(html, /id="notes-group"[^>]*role="combobox"[^>]*aria-expanded="false"[^>]*aria-controls="notes-group-menu"/);
+  assert.match(html, /<ul id="notes-group-menu"[^>]*role="listbox"[^>]*hidden/);
+  assert.match(html, /id="notes-group-wrap"/);
+  assert.match(ui, /wireGroupCombo\(groupInput\)/);
+  assert.match(ui, /wireGroupCombo\(group\)/);
+  assert.match(ui, /renderMenuOptions/);
+  assert.match(ui, /event\.key === "ArrowDown"/);
+  assert.match(ui, /event\.key === "Escape"/);
+  assert.match(css, /\.notes-group-menu[\s\S]*position: fixed/);
+  assert.match(css, /\.notes-group-option\.is-active/);
 });
 
 test("列表分组标记可点：点一下只看该组、再点取消，与下拉同步", async () => {

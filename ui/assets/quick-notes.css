@@ -141,10 +141,44 @@
   flex-wrap: nowrap;
 }
 
-.notes-group {
+/* 分组框外壳：输入框 + 自绘小箭头；有已有分组时才露出箭头。 */
+.notes-group-wrap {
+  position: relative;
+  display: flex;
   flex: 1 1 120px;
   min-width: 0;
-  padding: 5px 8px;
+}
+
+.notes-group-wrap-edit {
+  display: block;
+  flex: none;
+  max-width: 220px;
+  margin-top: 6px;
+}
+
+.notes-group-caret {
+  display: none;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -4px;
+  border-right: 1.5px solid var(--notes-muted);
+  border-bottom: 1.5px solid var(--notes-muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+  transition: transform .15s ease, margin-top .15s ease;
+}
+
+.notes-group-wrap.has-options .notes-group-caret { display: block; }
+.notes-group-wrap [aria-expanded="true"] + .notes-group-caret { transform: rotate(-135deg); margin-top: -1px; }
+
+.notes-group {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 24px 5px 8px;
   border: 1px solid var(--notes-line);
   border-radius: 8px;
   background: var(--notes-paper);
@@ -152,6 +186,48 @@
   font: inherit;
   font-size: 12px;
 }
+
+/* 分组候选菜单：挂在 .notes-view 里取同一套色板，fixed 定位躲开新建区的裁切。 */
+.notes-group-menu {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 168px;
+  overflow-y: auto;
+  border: 1px solid var(--notes-line);
+  border-radius: 10px;
+  background: var(--notes-paper);
+  color: var(--notes-ink);
+  box-shadow:
+    0 2px 4px color-mix(in srgb, var(--notes-ink) 8%, transparent),
+    0 10px 24px color-mix(in srgb, var(--notes-ink) 16%, transparent);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.notes-group-menu[hidden] { display: none; }
+
+.notes-group-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--notes-ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.notes-group-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.notes-group-option-check { flex: none; color: var(--notes-accent); font-size: 11px; }
+.notes-group-option:hover,
+.notes-group-option.is-active { background: var(--notes-accent-soft); }
+.notes-group-option.is-selected { color: var(--notes-accent); font-weight: 600; }
 
 .notes-view .notes-save {
   flex: 0 0 auto;
@@ -434,9 +510,7 @@
 .notes-edit-group {
   display: block;
   width: 100%;
-  max-width: 220px;
-  margin-top: 6px;
-  padding: 4px 8px;
+  padding: 4px 24px 4px 8px;
   border: 1px solid var(--notes-line);
   border-radius: 8px;
   background: var(--notes-paper);

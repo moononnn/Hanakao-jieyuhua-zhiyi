@@ -194,10 +194,11 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   const byId = (id) => doc.getElementById(`notes-${id}`);
   const view = byId("view"), input = byId("input"), groupInput = byId("group"), save = byId("save"), list = byId("list");
   const editor = view.querySelector(".notes-editor"), newbar = byId("newbar"), groupFilter = byId("group-filter");
-  const groupOptions = byId("group-options");
+  const groupWrap = byId("group-wrap"), groupMenu = byId("group-menu");
   let storage = null;
   try { storage = globalThis.localStorage; } catch { /* 控制器显示草稿不可持久化提示 */ }
   let visible = false, lastListKey = "", editingId = "";
+  let menuTarget = null, menuNames = [], menuActive = -1;
   // 滚轮收起新建区：往下滚就收，滚回顶或点「＋ 记一笔」才展开（中途向上抖几下不弹回）。
   // 只活在这一次面板里，不写存储、不进控制器，打开面板总是能写的样子。
   let collapsed = false, armed = true, lastTop = 0, ticking = false, collapseTimer = 0, collapseFocus = null;
@@ -222,6 +223,113 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   function chip(text, variant = "") {
     const node = doc.createElement("span"); node.className = variant ? `notes-chip ${variant}` : "notes-chip";
     node.textContent = text; return node;
+  }
+  /* 分组候选菜单：输入框本身就是个 combobox。特意不用原生 list 候选项：
+   * 原生候选面板是白底方角 + 系统字体，跟这片奶油暖底格格不入。
+   * 菜单挂在本页 .notes-view 里取同一套色板，用 fixed 定位，躲开新建区的 overflow:hidden。 */
+  function closeGroupMenu() {
+    if (menuTarget) {
+      menuTarget.setAttribute("aria-expanded", "false");
+      menuTarget.removeAttribute("aria-activedescendant");
+    }
+    menuTarget = null; menuNames = []; menuActive = -1;
+    groupMenu.hidden = true; groupMenu.replaceChildren();
+  }
+  function paintMenuActive(scroll = false) {
+    const options = [...groupMenu.children];
+    options.forEach((node, index) => node.classList.toggle("is-active", index === menuActive));
+    if (!menuTarget) return;
+    const active = options[menuActive];
+    if (active && scroll) active.scrollIntoView({ block: "nearest" });
+    if (active) menuTarget.setAttribute("aria-activedescendant", active.id);
+    else menuTarget.removeAttribute("aria-activedescendant");
+  }
+  function positionGroupMenu() {
+    if (!menuTarget || groupMenu.hidden) return;
+    const win = doc.defaultView || globalThis;
+    const rect = menuTarget.getBoundingClientRect();
+    const vw = doc.documentElement.clientWidth || win.innerWidth;
+    const vh = doc.documentElement.clientHeight || win.innerHeight;
+    const width = Math.max(120, Math.min(rect.width, vw - 8));
+    const left = Math.min(Math.max(4, rect.left), Math.max(4, vw - width - 4));
+    groupMenu.style.width = `${width}px`;
+    groupMenu.style.left = `${left}px`;
+    const height = groupMenu.offsetHeight;
+    const below = rect.bottom + 4;
+    groupMenu.style.top = `${below + height <= vh - 4 ? below : Math.max(4, rect.top - height - 4)}px`;
+  }
+  function chooseGroup(name) {
+    const target = menuTarget;
+    if (!target) return;
+    closeGroupMenu();
+    if (target.value !== name) {
+      target.value = name;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    target.focus({ preventScroll: true });
+  }
+  function renderMenuOptions(target, names) {
+    menuNames = names; menuActive = -1;
+    const current = target.value.trim();
+    groupMenu.replaceChildren(...names.map((name, index) => {
+      const option = doc.createElement("li");
+      option.className = "notes-group-option"; option.id = `notes-group-opt-${index}`;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(name === current));
+      option.title = name;
+      if (name === current) option.classList.add("is-selected");
+      const label = doc.createElement("span"); label.className = "notes-group-option-label"; label.textContent = name;
+      option.append(label);
+      if (name === current) {
+        const check = doc.createElement("span"); check.className = "notes-group-option-check";
+        check.setAttribute("aria-hidden", "true"); check.textContent = "✓"; option.append(check);
+      }
+      // mousedown 阻止抢焦点：输入框保持焦点，click 再正式选。
+      option.addEventListener("mousedown", (event) => event.preventDefault());
+      option.addEventListener("click", (event) => { event.preventDefault(); chooseGroup(name); });
+      option.addEventListener("mouseenter", () => { if (menuTarget === target) { menuActive = index; paintMenuActive(); } });
+      return option;
+    }));
+  }
+  function openGroupMenu(target, filtering = false) {
+    const groups = controller.groups();
+    if (!groups.length) return;
+    const query = filtering ? target.value.trim().toLowerCase() : "";
+    const names = query ? groups.filter((name) => name.toLowerCase().includes(query)) : groups;
+    if (!names.length) { if (menuTarget === target) closeGroupMenu(); return; }
+    if (menuTarget && menuTarget !== target) closeGroupMenu();
+    menuTarget = target;
+    target.setAttribute("aria-expanded", "true");
+    renderMenuOptions(target, names);
+    groupMenu.hidden = false;
+    positionGroupMenu();
+  }
+  function wireGroupCombo(target) {
+    target.setAttribute("role", "combobox");
+    target.setAttribute("aria-autocomplete", "list");
+    target.setAttribute("aria-expanded", "false");
+    target.setAttribute("aria-controls", "notes-group-menu");
+    target.setAttribute("autocomplete", "off");
+    target.addEventListener("focus", () => openGroupMenu(target));
+    target.addEventListener("click", () => { if (menuTarget !== target) openGroupMenu(target); });
+    target.addEventListener("input", () => { if (menuTarget === target) openGroupMenu(target, true); });
+    target.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (menuTarget !== target) openGroupMenu(target);
+        if (menuTarget !== target) return;
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        menuActive = menuActive < 0 ? (step > 0 ? 0 : menuNames.length - 1) : (menuActive + step + menuNames.length) % menuNames.length;
+        paintMenuActive(true);
+      } else if (event.key === "Enter") {
+        if (menuTarget === target && menuActive >= 0 && menuNames[menuActive] !== undefined) {
+          event.preventDefault(); chooseGroup(menuNames[menuActive]);
+        }
+      } else if (event.key === "Escape") {
+        if (menuTarget === target) { event.preventDefault(); closeGroupMenu(); }
+      } else if (event.key === "Tab") closeGroupMenu();
+    });
   }
   function timeLabel(item) {
     const date = new Date(item.createdAt);
@@ -328,13 +436,18 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
       const group = doc.createElement("input"); group.className = "notes-edit-group";
       group.value = edit?.group ?? item.group;
       group.setAttribute("aria-label", "笔记分组"); group.placeholder = "分组（可不填）"; group.maxLength = QUICK_NOTES_GROUP_MAX;
-      group.setAttribute("list", "notes-group-options"); group.title = "点一下选已有分组，也可以直接打新的";
+      group.title = "点一下选已有分组，也可以直接打新的";
+      wireGroupCombo(group);
+      const groupWrapEl = doc.createElement("span");
+      groupWrapEl.className = `notes-group-wrap notes-group-wrap-edit${controller.groups().length ? " has-options" : ""}`;
+      const caret = doc.createElement("span"); caret.className = "notes-group-caret"; caret.setAttribute("aria-hidden", "true");
+      groupWrapEl.append(group, caret);
       text.disabled = pending || locked; group.disabled = pending || locked;
       const saveEdit = button("保存修改", () => void saveEditDraft(item), "notes-btn notes-btn-primary", pending || locked || !controller.dirty(item));
       const discard = button("取消编辑", () => discardEdit(item), "notes-btn", pending);
       const editRow = doc.createElement("div"); editRow.className = "notes-edit-actions";
       editRow.append(saveEdit, discard);
-      li.append(text, group, editRow);
+      li.append(text, groupWrapEl, editRow);
       function refreshHint() {
         note.textContent = controller.dirty(item)
           ? "有修改待保存，请先保存再发送。"
@@ -402,6 +515,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   }
 
   function setCollapsed(next) {
+    if (next) closeGroupMenu();
     if (collapsed === next) return;
     collapsed = next;
     // 收之前记住光标在哪，展开时还回去：草稿不动，写字的也不被打断。
@@ -436,19 +550,16 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   let lastGroupsKey = "";
   function paintGroupFilter() {
     const groups = controller.groups();
+    groupWrap?.classList.toggle("has-options", groups.length > 0);
     const key = JSON.stringify(groups);
     if (key !== lastGroupsKey) {
       lastGroupsKey = key;
       groupFilter.replaceChildren();
       const all = doc.createElement("option"); all.value = ""; all.textContent = "全部分组";
       groupFilter.append(all);
-      groupOptions.replaceChildren();
       for (const name of groups) {
         const option = doc.createElement("option"); option.value = name; option.textContent = name;
         groupFilter.append(option);
-        // 新建、编辑分组框共用同一份候选：记过的分组自动记住，下次点开直接选。
-        const suggestion = doc.createElement("option"); suggestion.value = name;
-        groupOptions.append(suggestion);
       }
     }
     // 选项只在分组集合变时重建，但选中值每次都跟：点列表分组标记筛选时下拉也要同步。
@@ -458,6 +569,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
 
   function render() {
     const s = controller.state;
+    if (menuTarget && (view.hidden || !menuTarget.isConnected || (menuTarget === groupInput && editor.hidden))) closeGroupMenu();
     // 草稿状态只在用户操作或会话切换时变化，保存后立即清空可见输入框。
     if (input.value !== s.draft) input.value = s.draft;
     if (groupInput.value !== s.draftGroup) groupInput.value = s.draftGroup;
@@ -504,6 +616,19 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   groupFilter.addEventListener("change", (event) => controller.setGroup(event.target.value));
   input.addEventListener("input", () => controller.setDraft(input.value));
   groupInput.addEventListener("input", () => controller.setDraftGroup(groupInput.value));
+  wireGroupCombo(groupInput);
+  const win = doc.defaultView || globalThis;
+  // 点到候选菜单和输入框外壳之外就收起；滚动、窗口缩放或失焦也只收起，不重算。
+  doc.addEventListener("pointerdown", (event) => {
+    if (!menuTarget) return;
+    if (event.target === menuTarget || groupMenu.contains(event.target)) return;
+    if (menuTarget.closest?.(".notes-group-wrap")?.contains(event.target)) return;
+    closeGroupMenu();
+  }, true);
+  const closeMenuOnViewportChange = () => { if (menuTarget) closeGroupMenu(); };
+  win.addEventListener?.("scroll", closeMenuOnViewportChange, true);
+  win.addEventListener?.("resize", closeMenuOnViewportChange);
+  win.addEventListener?.("blur", closeMenuOnViewportChange);
   save.addEventListener("click", () => void controller.save());
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.ctrlKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void controller.save(); }
@@ -513,7 +638,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   byId("refresh").addEventListener("click", () => void controller.load());
   return { controller,
     show() {
-      visible = true; view.hidden = false;
+      visible = true; view.hidden = false; closeGroupMenu();
       // 收起状态不记住：每次打开都是能写的样子。
       collapsed = false; armed = true; view.classList.remove("is-collapsed");
       applySession(getSessionId());
@@ -523,7 +648,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
       if (!expandedId) input.focus();
       void controller.load();
     },
-    hide() { visible = false; view.hidden = true; },
+    hide() { closeGroupMenu(); visible = false; view.hidden = true; },
     setSession(id) { applySession(id); },
   };
 }

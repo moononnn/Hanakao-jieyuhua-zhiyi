@@ -73,6 +73,7 @@
 | 从列表里勾多个 | 勾选框 | `label.switch` > `input[type=checkbox]` + `span` | 推荐方向多选 |
 | 主操作 / 次操作 | 实心 / 描边按钮 | `.model-save` / `.model-test` | 保存、测试、重试 |
 | 纯文本输入 | 输入框 | `.text-input` | 接口地址、Key、模型名 |
+| 输入 + 选已有项（仍可手打） | 输入框 + 自绘候选菜单 | `.notes-group-wrap` > `input[role=combobox][aria-expanded]` + `.notes-group-caret`，菜单 `.notes-group-menu[role=listbox]`（fixed 定位） | 随手记分组（新建 / 编辑） |
 | 数值增减小 | 步进器 | `.stepper-button` + `.stepper-value` | 续接次数、空闲分钟 |
 | 选一个具体时刻 | 两档胶囊 + 时间输入 | `.queue-when-btn`（`.on` 表示选中）+ `input[type=time]` | 排队发送的定时 |
 | 区块标题 | 带图标的头部 | `.section-heading` > `.section-mark` + `.eyebrow` + `h2` | 所有设置区块 |
