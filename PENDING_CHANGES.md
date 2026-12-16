@@ -4,7 +4,10 @@
 
 ## 待发
 
-- （空）
+- 随手记（未发布）：
+  - 修焦点绿框被裁：新建区 `.notes-editor` / `.notes-editor-body` 靠 `overflow:hidden` 做收起，原来 `outline-offset: 2px` 的外扩描边会被裁掉半圈。焦点描边改为内收 `outline-offset: -2px`（内联与外链两份 CSS 同步），实心主按钮和选中分组胶囊改反色描边；`select` 也补进焦点规则。
+  - 分组候选：新建与编辑的分组框接上 `<datalist id="notes-group-options">`，候选来自已有笔记的分组（`controller.groups()`），记过的分组自动记住、点开即可选，仍可直接手打新分组；只动界面，不改后端数据格式。
+  - 定向测试：`node --test tests/quick-notes-ui.test.js tests/quick-notes.test.js` 45 项全过；`node tests/helpers/quick-notes-browser.mjs` 18 组假宿主检查通过；临时假宿主焦点探针截图确认输入框与分组框描边整圈可见、datalist 候选与编辑框接线正常（探针已删）。未验：真实宿主面板里的实际点击观感。
 
 ## 记着但不在待发里的
 

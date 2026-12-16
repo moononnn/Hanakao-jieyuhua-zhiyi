@@ -607,9 +607,16 @@
 
 /* ── 焦点与禁用 ─────────────────────────────────────── */
 
-.notes-view :is(button, input, textarea):focus-visible {
+/* 新建区靠 overflow:hidden 做收起，外扩的焦点环会被裁掉半圈；
+   描边往内收 2px，整圈都落在控件自己身上，哪儿都不裁。 */
+.notes-view :is(button, input, textarea, select):focus-visible {
   outline: 2px solid var(--notes-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+/* 实心主按钮和选中的分组胶囊底就是主色：内嵌描边改用反色字色，不然绿压绿看不见。 */
+.notes-view :is(.notes-btn-primary, .notes-save, .notes-chip-group[aria-pressed="true"]):focus-visible {
+  outline-color: var(--notes-accent-ink);
 }
 
 .notes-view :is(input, textarea):disabled {
@@ -947,7 +954,7 @@
           <div class="notes-editor-body">
             <textarea id="notes-input" class="notes-input" rows="3" spellcheck="false" maxlength="20000" placeholder="刚才想到了什么？先记下来…" aria-label="随手记内容"></textarea>
             <div class="notes-editor-row">
-              <input id="notes-group" class="notes-group" type="text" maxlength="40" placeholder="分组（可不填）" aria-label="随手记分组">
+              <input id="notes-group" class="notes-group" type="text" maxlength="40" list="notes-group-options" title="点一下选已有分组，也可以直接打新的" placeholder="分组（可不填）" aria-label="随手记分组">
               <button id="notes-save" class="polish-run notes-save" type="button">记下</button>
             </div>
             <p class="notes-note">Ctrl+Enter 记下 · 发送到当前对话，伙伴忙时等本轮结束后送入</p>
@@ -970,6 +977,7 @@
           <select id="notes-group-filter" class="notes-group-filter" aria-label="按分组筛选"></select>
         </div>
 
+        <datalist id="notes-group-options"></datalist>
         <ul id="notes-list" class="notes-list" aria-live="polite"></ul>
         <p id="notes-empty" class="notes-empty" hidden>还没记东西。</p>
       </div>

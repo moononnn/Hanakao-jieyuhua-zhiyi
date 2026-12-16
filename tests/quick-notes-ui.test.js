@@ -240,6 +240,25 @@ test("页面内联的随手记样式与 assets/quick-notes.css 逐字相同", as
   assert.doesNotMatch(html, /notes-layout\.css/);
 });
 
+test("焦点环往内收：新建区 overflow:hidden 不裁掉输入框与分组框的整圈描边", async () => {
+  const css = await readFile(new URL("../ui/assets/quick-notes.css", import.meta.url), "utf8");
+  const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
+  assert.match(css, /\.notes-view :is\(button, input, textarea, select\):focus-visible \{[^}]*outline-offset: -2px/s);
+  assert.doesNotMatch(css, /focus-visible \{[^}]*outline-offset: 2px/s, "外扩描边会被 notes-editor 的 overflow:hidden 裁掉");
+  assert.match(css, /\.notes-save[^}]*outline-color: var\(--notes-accent-ink\)/s, "实心主按钮内嵌描边用反色字色");
+  assert.match(html, /<style data-notes-layout>[\s\S]*outline-offset: -2px/);
+});
+
+test("分组框可选已有分组：新建与编辑共用候选，记过的分组自动进来", async () => {
+  const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../ui/assets/quick-notes.js", import.meta.url), "utf8");
+  assert.match(html, /id="notes-group"[^>]*list="notes-group-options"/);
+  assert.match(html, /<datalist id="notes-group-options"><\/datalist>/);
+  assert.match(ui, /group\.setAttribute\("list", "notes-group-options"\)/);
+  assert.match(ui, /groupOptions\.replaceChildren\(\)/);
+  assert.match(ui, /groupOptions\.append\(suggestion\)/);
+});
+
 test("列表分组标记可点：点一下只看该组、再点取消，与下拉同步", async () => {
   const ui = await readFile(new URL("../ui/assets/quick-notes.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../ui/assets/quick-notes.css", import.meta.url), "utf8");

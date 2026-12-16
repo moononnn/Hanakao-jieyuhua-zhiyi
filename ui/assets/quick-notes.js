@@ -194,6 +194,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   const byId = (id) => doc.getElementById(`notes-${id}`);
   const view = byId("view"), input = byId("input"), groupInput = byId("group"), save = byId("save"), list = byId("list");
   const editor = view.querySelector(".notes-editor"), newbar = byId("newbar"), groupFilter = byId("group-filter");
+  const groupOptions = byId("group-options");
   let storage = null;
   try { storage = globalThis.localStorage; } catch { /* 控制器显示草稿不可持久化提示 */ }
   let visible = false, lastListKey = "", editingId = "";
@@ -327,6 +328,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
       const group = doc.createElement("input"); group.className = "notes-edit-group";
       group.value = edit?.group ?? item.group;
       group.setAttribute("aria-label", "笔记分组"); group.placeholder = "分组（可不填）"; group.maxLength = QUICK_NOTES_GROUP_MAX;
+      group.setAttribute("list", "notes-group-options"); group.title = "点一下选已有分组，也可以直接打新的";
       text.disabled = pending || locked; group.disabled = pending || locked;
       const saveEdit = button("保存修改", () => void saveEditDraft(item), "notes-btn notes-btn-primary", pending || locked || !controller.dirty(item));
       const discard = button("取消编辑", () => discardEdit(item), "notes-btn", pending);
@@ -440,9 +442,13 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
       groupFilter.replaceChildren();
       const all = doc.createElement("option"); all.value = ""; all.textContent = "全部分组";
       groupFilter.append(all);
+      groupOptions.replaceChildren();
       for (const name of groups) {
         const option = doc.createElement("option"); option.value = name; option.textContent = name;
         groupFilter.append(option);
+        // 新建、编辑分组框共用同一份候选：记过的分组自动记住，下次点开直接选。
+        const suggestion = doc.createElement("option"); suggestion.value = name;
+        groupOptions.append(suggestion);
       }
     }
     // 选项只在分组集合变时重建，但选中值每次都跟：点列表分组标记筛选时下拉也要同步。
