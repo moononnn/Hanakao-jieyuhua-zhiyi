@@ -309,6 +309,44 @@ test("删除分组：组内笔记变未分组、筛选放开、未保存编辑�
   assert.match(failed.state.status, /没落盘/);
 });
 
+test("删除单条：成功收起详情并清掉编辑稿；转发冲突时更新基线但不删列表", async () => {
+  const item = { id: "n1", revision: 1, text: "哈哈", group: "", done: false, pinned: false, createdAt: 1, updatedAt: 1, delivery: { state: "none" } };
+  const other = { ...item, id: "n2", text: "另一条" };
+  const { controller: c, calls } = fixture((path) => path === "/quick-notes/delete"
+    ? { ok: true, removedId: "n1", items: [other] } : { ok: true });
+  c.mergeItem(item); c.mergeItem(other);
+  c.setExpanded("n1"); c.editDraft(item, { text: "改了一半" });
+  const res = await c.removeItem(item);
+  assert.equal(res.ok, true);
+  assert.deepEqual(calls[0], { path: "/quick-notes/delete", method: "POST", body: { id: "n1", revision: 1 } });
+  assert.deepEqual(c.state.items.map((row) => row.id), ["n2"]);
+  assert.equal(c.state.expandedId, "");
+  assert.equal(c.state.edits.n1, undefined);
+  assert.match(c.state.status, /已删除这条/);
+
+  const conflict = fixture(() => ({ ok: false, code: "conflict", error: "改过了", item: { ...item, revision: 3, text: "别处新稿" } })).controller;
+  conflict.mergeItem(item);
+  const failed = await conflict.removeItem(item);
+  assert.equal(failed.ok, false);
+  assert.equal(conflict.state.items.length, 1);
+  assert.equal(conflict.state.items[0].revision, 3);
+  assert.match(conflict.state.status, /改过了/);
+});
+
+test("详情有删除按钮：先就地确认，发送中禁用", async () => {
+  const ui = await readFile(new URL("../ui/assets/quick-notes.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../ui/assets/quick-notes.css", import.meta.url), "utf8");
+  assert.match(ui, /notes-link notes-delete-trigger/);
+  assert.match(ui, /删掉这条？/);
+  assert.match(ui, /notes-link notes-confirm-danger/);
+  assert.match(ui, /controller\.removeItem\(item\)/);
+  assert.match(ui, /item\.delivery\.state === "sending"/);
+  assert.match(ui, /\/quick-notes\/delete/);
+  assert.match(css, /\.notes-delete-trigger \{[^}]*margin-left: auto/s);
+  assert.match(css, /\.notes-delete-confirm \{/);
+  assert.match(css, /\.notes-link\.notes-confirm-danger/);
+});
+
 test("列表分组标记可点：点一下只看该组、再点取消，与下拉同步", async () => {
   const ui = await readFile(new URL("../ui/assets/quick-notes.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../ui/assets/quick-notes.css", import.meta.url), "utf8");

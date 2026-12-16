@@ -153,6 +153,26 @@ export function createQuickNotesController({ api, clipboard, storage, onChange =
       status("已复制，可以粘贴到输入框修改。", "ok"); notify(); return { ok: true };
     } catch (error) { status(error.message || "复制失败，请重试。", "warn"); notify(); return { ok: false }; }
   }
+  // 删掉单条笔记：后端按版本号删，冲突时带回最新那条；成功后列表、编辑稿、展开态一起收拾。
+  async function removeItem(item) {
+    if (!item?.id || state.pending.has(item.id)) return { ok: false, code: "pending" };
+    const sessionId = state.sessionId;
+    state.pending.add(item.id); status("正在删除…"); notify();
+    try {
+      const payload = await api.request("/quick-notes/delete", { method: "POST", body: { id: item.id, revision: item.revision } });
+      if (payload?.item) mergeItem(payload.item);
+      if (payload?.ok !== true) throw new Error(payload?.error || "没删掉，请重试。");
+      state.items = sortItems(Array.isArray(payload.items) ? payload.items : state.items.filter((row) => row.id !== item.id));
+      delete state.edits[item.id];
+      if (state.expandedId === item.id) state.expandedId = "";
+      writeDraft();
+      if (state.sessionId === sessionId) status("已删除这条。", "ok");
+      return payload;
+    } catch (error) {
+      if (state.sessionId === sessionId) status(error.message || "没删掉，请重试。", "warn");
+      return { ok: false };
+    } finally { state.pending.delete(item.id); notify(); }
+  }
   // 删除分组 = 把组名从组里每条笔记上摘下来（笔记本身不动），后端整批落盘。
   async function removeGroup(group) {
     const name = typeof group === "string" ? group.trim() : "";
@@ -190,7 +210,7 @@ export function createQuickNotesController({ api, clipboard, storage, onChange =
       && `${item.text}\n${item.group}`.toLowerCase().includes(query));
   };
   const hasMore = () => visibleItems().length > state.limit;
-  return { state, load, save, copy, removeGroup, action, setSession, dirty, editDraft, mergeItem, notify,
+  return { state, load, save, copy, removeItem, removeGroup, action, setSession, dirty, editDraft, mergeItem, notify,
     setDraft(text) { state.draft = text; writeDraft(); },
     setDraftGroup(group) { state.draftGroup = group; writeDraft(); },
     discardEdit(id) { delete state.edits[id]; writeDraft(); notify(); },
@@ -575,6 +595,20 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
     actions.append(send, selectAll, doneBtn);
     const secondary = doc.createElement("div"); secondary.className = "notes-secondary-actions";
     secondary.append(button(item.pinned ? "取消置顶" : "置顶", () => void controller.action(item, "pin"), "notes-link", pending));
+    const sendingNow = item.delivery.state === "sending";
+    const deleteBtn = button("删除", () => {
+      if (pending || sendingNow) return;
+      const row = doc.createElement("span"); row.className = "notes-delete-confirm";
+      const ask = doc.createElement("span"); ask.className = "notes-delete-ask"; ask.textContent = "删掉这条？";
+      const yes = button("删除", () => void controller.removeItem(item), "notes-link notes-confirm-danger");
+      const no = button("取消", () => { row.replaceWith(deleteBtn); deleteBtn.focus(); }, "notes-link");
+      row.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); no.click(); } });
+      row.append(ask, yes, no);
+      deleteBtn.replaceWith(row);
+      yes.focus();
+    }, "notes-link notes-delete-trigger", pending || sendingNow);
+    deleteBtn.title = sendingNow ? "正在发送，等结果出来再删" : "删除这条";
+    secondary.append(deleteBtn);
     li.append(actions, secondary, note);
     return li;
   }

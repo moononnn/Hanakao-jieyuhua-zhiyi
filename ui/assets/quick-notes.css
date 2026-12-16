@@ -655,6 +655,25 @@
   flex: none;
 }
 
+/* 删除单条：靠右单独放，悬停才亮警色；点了先就地变确认，不直接删。 */
+.notes-delete-trigger { margin-left: auto; }
+.notes-link.notes-delete-trigger:hover:not(:disabled),
+.notes-link.notes-confirm-danger:hover:not(:disabled) {
+  color: var(--notes-warn);
+  background: color-mix(in srgb, var(--notes-warn) 12%, transparent);
+}
+.notes-delete-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--notes-warn);
+}
+.notes-delete-ask { white-space: nowrap; }
+.notes-link.notes-confirm-danger { color: var(--notes-warn); font-weight: 600; }
+
 .notes-edit-actions {
   display: flex;
   align-items: center;

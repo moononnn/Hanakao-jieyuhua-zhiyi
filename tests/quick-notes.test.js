@@ -267,7 +267,41 @@ test("删分组：只摘组名，正文、处理状态和发送状态不动，�
   assert.equal(absent.removed, 0);
 });
 
- test("发送：原文带换行照发，会话编号一个字不差", async () => {
+ test("删单条：按版本号删且真实落盘；发送中不许删，结果未确认的可以删", async () => {
+  const sdk = createSdk();
+  const { store, call } = createHarness(sdk);
+  const a = await store.create({ text: "哈哈" });
+  const b = await store.create({ text: "留着", group: "知意" });
+  const removed = await store.removeItem({ id: a.item.id, revision: a.item.revision });
+  assert.equal(removed.item.id, a.item.id);
+  assert.deepEqual(removed.items.map((row) => row.id), [b.item.id]);
+  const reopened = createQuickNotesStore(sdk);
+  const listed = await reopened.list();
+  assert.equal(listed.items.length, 1); assert.equal(listed.items[0].text, "留着");
+
+  await assert.rejects(store.removeItem({ id: b.item.id, revision: 99 }), (error) => error.code === "conflict");
+  await assert.rejects(store.removeItem({ id: "nope", revision: 1 }), (error) => error.code === "not_found");
+  const viaRoute = await call("POST", "/quick-notes/delete", { id: b.item.id, revision: b.item.revision });
+  assert.equal(viaRoute.payload.ok, true); assert.equal(viaRoute.payload.removedId, b.item.id);
+  assert.deepEqual(viaRoute.payload.items, []);
+
+  const sending = await store.create({ text: "正在发" });
+  const locked = await store.beginDelivery({ id: sending.item.id, revision: sending.item.revision, sessionId: "s1" });
+  await assert.rejects(store.removeItem({ id: locked.item.id, revision: locked.item.revision }),
+    (error) => error.code === "delivery_locked");
+  const lockedRoute = await call("POST", "/quick-notes/delete", { id: locked.item.id, revision: locked.item.revision });
+  assert.equal(lockedRoute.status, 409); assert.equal(lockedRoute.payload.code, "delivery_locked");
+
+  const uncertain = await store.create({ text: "不确定" });
+  const begun = await store.beginDelivery({ id: uncertain.item.id, revision: uncertain.item.revision, sessionId: "s1" });
+  const marked = await store.markUncertain({ id: uncertain.item.id, sessionId: "s1", message: "未确认" });
+  assert.equal(marked.item.delivery.state, "uncertain");
+  assert.ok(begun.item.id);
+  const cleared = await store.removeItem({ id: marked.item.id, revision: marked.item.revision });
+  assert.equal(cleared.item.id, uncertain.item.id);
+});
+
+test("发送：原文带换行照发，会话编号一个字不差", async () => {
   const sdk = createSdk();
   const { call, store } = createHarness(sdk);
   const { item } = await store.create({ text: "第一行\n第二行\n\n第四行" });

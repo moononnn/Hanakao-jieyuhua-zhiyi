@@ -9,7 +9,8 @@
   - 分组候选（自绘菜单）：原生 datalist 面板是白底方角 + 系统字体，太丑，已改掉。新建与编辑的分组框都是 `role=combobox`，输入框内右侧自绘小箭头 `.notes-group-caret`；候选菜单 `.notes-group-menu[role=listbox]` 放在 `.notes-view` 里取同一套奶油色板，`position: fixed` 按输入框定位（躲开新建区的裁切，空间不够时向上翻），圆角卡片 + 轻阴影，选中项带勾，悬停/键盘高亮用主色浅底。候选来自已有笔记的分组（`controller.groups()`），聚焦/点击展开，打字按子串筛选，↑↓ 选、Enter 确认、Esc 收起，点候选直接填入并触发原有输入事件。只动界面，不改后端数据格式；`docs/DESIGN-SYSTEM.md` 控件家族补了这一行。
   - 箭头可点：`.notes-group-caret` 从装饰用的 span 换成真 `<button>`（22px 透明热区里画箭头，悬停亮主色浅底），点一下展开、再点收起，编辑框的分组框也有同一颗；`elementFromPoint` 实测命中箭头按钮。
   - 删除分组：候选每行右侧带 `×`（`.notes-group-remove`），点了不直接删，先把那行变成确认条「删掉「xx」？组内笔记变未分组」+「删除 / 取消」（Esc 或点外面也取消）。确认后走新接口 `POST /quick-notes/delete-group` → 后端 `removeGroup` 把组内笔记的 `group` 清空、`revision`+1、`updatedAt` 更新，正文/置顶/处理状态/发送状态都不动，整批一次落盘，返回全部 items；控制器同步清掉当前分组筛选、把未保存编辑稿里的同名分组清掉并追上版本。状态行提示「已删掉分组「xx」，n 条笔记移出该分组。」不升数据版本，不改存储结构。
-  - 定向测试：`node --test tests/quick-notes-ui.test.js tests/quick-notes.test.js tests/suggest-panel-ui.test.js tests/dark-theme.test.js tests/ui-consistency.test.js` 69 项全过；`node tests/helpers/quick-notes-browser.mjs` 18 组假宿主检查通过；临时假宿主探针实测箭头点击开合、`×`→确认→取消/删除、删后候选减少且筛选同步，并截图看过浅色菜单与确认条（探针已删）。未验：真实宿主面板里点箭头与删除确认的手感。
+  - 删单条：详情页底部右侧新增「删除」（`.notes-delete-trigger`，悬停亮警色），点了就地变确认行「删掉这条？」+「删除 / 取消」（Esc 取消），确认后走新接口 `POST /quick-notes/delete`（带 id + revision）→ 后端 `removeItem` 按版本号删掉这条并整批落盘，返回剩余 items；控制器移除该条与编辑稿、收起详情、清掉展开态并写回草稿。正在发送（sending）时按钮禁用并提示「正在发送，等结果出来再删」，后端也会拒（`delivery_locked` 409）；结果未确认（uncertain）的允许确认后删除；版本冲突时带回最新条目、不删列表。不改存储结构。
+  - 定向测试：`node --test tests/quick-notes-ui.test.js tests/quick-notes.test.js tests/suggest-panel-ui.test.js tests/dark-theme.test.js tests/ui-consistency.test.js` 72 项全过；`node tests/helpers/quick-notes-browser.mjs` 18 组假宿主检查通过；临时假宿主探针实测详情删除按钮、就地确认/取消/真删、发送中禁用并截图看过详情与确认行（探针已删）。未验：真实宿主面板里点删除确认的手感。
 
 ## 记着但不在待发里的
 
