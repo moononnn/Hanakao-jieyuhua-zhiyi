@@ -101,7 +101,7 @@ html, body {
 .head-actions { display: flex; align-items: center; gap: 4px; flex: none; margin-right: 32px; }
 
 /* 标题旁的小花：生图素材抠成透明底的 PNG（brand-flower.png，118×128），别再手画 SVG。 */
-.brand-mark { display: block; width: 24px; height: 26px; object-fit: contain; flex: 0 0 auto; }
+.brand-mark { display: block; width: 19px; height: 21px; object-fit: contain; flex: 0 0 auto; }
 
 .brand-name {
   font-family: 'LXGW WenKai', 'KaiTi', '楷体', serif;

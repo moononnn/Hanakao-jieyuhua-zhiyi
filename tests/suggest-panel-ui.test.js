@@ -275,5 +275,5 @@ test("标题旁的小花换成生图抠的透明 PNG，不再内联手画 SVG", 
   assert.doesNotMatch(html, /<svg class="brand-mark"/);
   assert.ok(png.length > 3000, "图标是真实 PNG 素材，不是占位空文件");
   assert.equal(png.subarray(1, 4).toString(), "PNG");
-  assert.match(css, /\.brand-mark \{[^}]*width: 24px; height: 26px; object-fit: contain/s);
+  assert.match(css, /\.brand-mark \{[^}]*width: 19px; height: 21px; object-fit: contain/s);
 });
