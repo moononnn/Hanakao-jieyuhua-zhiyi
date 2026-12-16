@@ -205,29 +205,48 @@
   margin-top: 6px;
 }
 
+/* 小箭头是个真按钮：22px 透明热区里画 6px 箭头，点一下展开/收起候选。 */
 .notes-group-caret {
   display: none;
   position: absolute;
-  right: 10px;
+  right: 4px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--notes-muted);
+  cursor: pointer;
+  appearance: none;
+}
+
+.notes-group-caret::before {
+  content: "";
+  position: absolute;
+  left: 50%;
   top: 50%;
   width: 6px;
   height: 6px;
+  margin-left: -4px;
   margin-top: -4px;
-  border-right: 1.5px solid var(--notes-muted);
-  border-bottom: 1.5px solid var(--notes-muted);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg);
-  pointer-events: none;
-  transition: transform .15s ease, margin-top .15s ease;
+  transition: transform .15s ease;
 }
 
 .notes-group-wrap.has-options .notes-group-caret { display: block; }
-.notes-group-wrap [aria-expanded="true"] + .notes-group-caret { transform: rotate(-135deg); margin-top: -1px; }
+.notes-group-wrap [aria-expanded="true"] + .notes-group-caret::before { transform: rotate(-135deg); }
+.notes-group-caret:hover { color: var(--notes-accent); background: var(--notes-accent-soft); }
 
 .notes-group {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  padding: 5px 24px 5px 8px;
+  padding: 5px 28px 5px 8px;
   border: 1px solid var(--notes-line);
   border-radius: 8px;
   background: var(--notes-paper);
@@ -272,11 +291,54 @@
   cursor: pointer;
 }
 
-.notes-group-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.notes-group-option-label { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .notes-group-option-check { flex: none; color: var(--notes-accent); font-size: 11px; }
-.notes-group-option:hover,
-.notes-group-option.is-active { background: var(--notes-accent-soft); }
+.notes-group-option:not(.is-confirming):hover,
+.notes-group-option:not(.is-confirming).is-active { background: var(--notes-accent-soft); }
 .notes-group-option.is-selected { color: var(--notes-accent); font-weight: 600; }
+
+/* 每条分组右侧的叉叉：点了不是直接删，先变成一行确认。 */
+.notes-group-remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--notes-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.notes-group-remove:hover { color: var(--notes-warn); background: color-mix(in srgb, var(--notes-warn) 12%, transparent); }
+
+.notes-group-option.is-confirming { background: color-mix(in srgb, var(--notes-warn) 10%, transparent); cursor: default; }
+.notes-group-option.is-confirming .notes-group-option-label { color: var(--notes-warn); }
+.notes-group-confirm-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.notes-group-delete-confirm,
+.notes-group-delete-cancel {
+  padding: 2px 8px;
+  border: 1px solid var(--notes-line);
+  border-radius: 6px;
+  background: var(--notes-paper);
+  color: var(--notes-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.notes-group-delete-confirm {
+  border-color: var(--notes-warn);
+  background: var(--notes-warn);
+  color: var(--notes-accent-ink);
+  font-weight: 600;
+}
+.notes-group-delete-cancel:hover { color: var(--notes-ink); }
 
 .notes-view .notes-save {
   flex: 0 0 auto;
@@ -559,7 +621,7 @@
 .notes-edit-group {
   display: block;
   width: 100%;
-  padding: 4px 24px 4px 8px;
+  padding: 4px 28px 4px 8px;
   border: 1px solid var(--notes-line);
   border-radius: 8px;
   background: var(--notes-paper);
@@ -1030,7 +1092,7 @@
             <div class="notes-editor-row">
               <span id="notes-group-wrap" class="notes-group-wrap">
                 <input id="notes-group" class="notes-group" type="text" maxlength="40" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="notes-group-menu" autocomplete="off" title="点一下选已有分组，也可以直接打新的" placeholder="分组（可不填）" aria-label="随手记分组">
-                <span class="notes-group-caret" aria-hidden="true"></span>
+                <button id="notes-group-caret" class="notes-group-caret" type="button" tabindex="-1" aria-label="展开已有分组" aria-haspopup="listbox"></button>
               </span>
               <button id="notes-save" class="polish-run notes-save" type="button">记下</button>
             </div>

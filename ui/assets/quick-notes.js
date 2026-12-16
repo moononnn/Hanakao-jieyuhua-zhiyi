@@ -153,6 +153,36 @@ export function createQuickNotesController({ api, clipboard, storage, onChange =
       status("已复制，可以粘贴到输入框修改。", "ok"); notify(); return { ok: true };
     } catch (error) { status(error.message || "复制失败，请重试。", "warn"); notify(); return { ok: false }; }
   }
+  // 删除分组 = 把组名从组里每条笔记上摘下来（笔记本身不动），后端整批落盘。
+  async function removeGroup(group) {
+    const name = typeof group === "string" ? group.trim() : "";
+    if (!name) return { ok: false, code: "invalid_group" };
+    const affectedIds = new Set(state.items.filter((item) => item.group === name).map((item) => item.id));
+    try {
+      const payload = await api.request("/quick-notes/delete-group", { method: "POST", body: { group: name } });
+      if (payload?.ok !== true) throw new Error(payload?.error || "分组没删掉，请重试。");
+      state.items = sortItems(Array.isArray(payload.items)
+        ? payload.items
+        : state.items.map((item) => item.group === name ? { ...item, group: "" } : item));
+      if (state.group === name) state.group = "";
+      // 还没保存的编辑稿：跟着清掉同名分组、追上新的版本号，免得之后点保存报冲突。
+      let editsChanged = false;
+      for (const item of state.items) {
+        const edit = state.edits[item.id];
+        if (!edit || !affectedIds.has(item.id)) continue;
+        if (edit.group === name) edit.group = "";
+        edit.revision = item.revision;
+        editsChanged = true;
+      }
+      if (editsChanged) writeDraft();
+      const removed = Number(payload.removed) || 0;
+      status(removed > 0 ? `已删掉分组「${name}」，${removed} 条笔记移出该分组。` : `分组「${name}」已经不在了。`, removed > 0 ? "ok" : "plain");
+      return payload;
+    } catch (error) {
+      status(error.message || "分组没删掉，请重试。", "warn");
+      return { ok: false };
+    } finally { notify(); }
+  }
   const visibleItems = () => {
     const query = state.query.toLowerCase().trim();
     return state.items.filter((item) => item.done === (state.tab === "done")
@@ -160,7 +190,7 @@ export function createQuickNotesController({ api, clipboard, storage, onChange =
       && `${item.text}\n${item.group}`.toLowerCase().includes(query));
   };
   const hasMore = () => visibleItems().length > state.limit;
-  return { state, load, save, copy, action, setSession, dirty, editDraft, mergeItem, notify,
+  return { state, load, save, copy, removeGroup, action, setSession, dirty, editDraft, mergeItem, notify,
     setDraft(text) { state.draft = text; writeDraft(); },
     setDraftGroup(group) { state.draftGroup = group; writeDraft(); },
     discardEdit(id) { delete state.edits[id]; writeDraft(); notify(); },
@@ -198,7 +228,7 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   let storage = null;
   try { storage = globalThis.localStorage; } catch { /* 控制器显示草稿不可持久化提示 */ }
   let visible = false, lastListKey = "", editingId = "";
-  let menuTarget = null, menuNames = [], menuActive = -1;
+  let menuTarget = null, menuNames = [], menuActive = -1, menuConfirmGroup = "", menuDeleting = false;
   // 滚轮收起新建区：往下滚就收，滚回顶或点「＋ 记一笔」才展开（中途向上抖几下不弹回）。
   // 只活在这一次面板里，不写存储、不进控制器，打开面板总是能写的样子。
   let collapsed = false, armed = true, lastTop = 0, ticking = false, collapseTimer = 0, collapseFocus = null;
@@ -227,12 +257,22 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
   /* 分组候选菜单：输入框本身就是个 combobox。特意不用原生 list 候选项：
    * 原生候选面板是白底方角 + 系统字体，跟这片奶油暖底格格不入。
    * 菜单挂在本页 .notes-view 里取同一套色板，用 fixed 定位，躲开新建区的 overflow:hidden。 */
+  function groupCaretOf(target) {
+    return target?.parentElement?.querySelector(".notes-group-caret") || null;
+  }
+  function setCaretState(target, open) {
+    const caret = groupCaretOf(target);
+    if (!caret) return;
+    caret.setAttribute("aria-expanded", String(open));
+    caret.setAttribute("aria-label", open ? "收起分组候选" : "展开已有分组");
+  }
   function closeGroupMenu() {
     if (menuTarget) {
       menuTarget.setAttribute("aria-expanded", "false");
       menuTarget.removeAttribute("aria-activedescendant");
+      setCaretState(menuTarget, false);
     }
-    menuTarget = null; menuNames = []; menuActive = -1;
+    menuTarget = null; menuNames = []; menuActive = -1; menuConfirmGroup = "";
     groupMenu.hidden = true; groupMenu.replaceChildren();
   }
   function paintMenuActive(scroll = false) {
@@ -268,22 +308,55 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
     }
     target.focus({ preventScroll: true });
   }
+  async function deleteGroupFromMenu(name) {
+    if (menuDeleting) return;
+    menuDeleting = true;
+    const target = menuTarget;
+    closeGroupMenu();
+    try { await controller.removeGroup(name); }
+    finally { menuDeleting = false; }
+    if (target && doc.activeElement !== target) target.focus({ preventScroll: true });
+  }
   function renderMenuOptions(target, names) {
     menuNames = names; menuActive = -1;
     const current = target.value.trim();
     groupMenu.replaceChildren(...names.map((name, index) => {
+      const confirming = menuConfirmGroup === name;
       const option = doc.createElement("li");
-      option.className = "notes-group-option"; option.id = `notes-group-opt-${index}`;
+      option.className = confirming ? "notes-group-option is-confirming" : "notes-group-option";
+      option.id = `notes-group-opt-${index}`;
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", String(name === current));
-      option.title = name;
       if (name === current) option.classList.add("is-selected");
-      const label = doc.createElement("span"); label.className = "notes-group-option-label"; label.textContent = name;
+      const label = doc.createElement("span"); label.className = "notes-group-option-label";
+      label.textContent = confirming ? `删掉「${name}」？组内笔记变未分组` : name;
+      if (!confirming) option.title = name;
       option.append(label);
+      if (confirming) {
+        const actions = doc.createElement("span"); actions.className = "notes-group-confirm-actions";
+        const confirm = doc.createElement("button"); confirm.type = "button"; confirm.className = "notes-group-delete-confirm"; confirm.textContent = "删除";
+        const cancel = doc.createElement("button"); cancel.type = "button"; cancel.className = "notes-group-delete-cancel"; cancel.textContent = "取消";
+        for (const btn of [confirm, cancel]) btn.addEventListener("mousedown", (event) => event.preventDefault());
+        confirm.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); void deleteGroupFromMenu(name); });
+        cancel.addEventListener("click", (event) => {
+          event.preventDefault(); event.stopPropagation();
+          menuConfirmGroup = ""; renderMenuOptions(target, menuNames); positionGroupMenu();
+        });
+        actions.append(confirm, cancel); option.append(actions);
+        return option;
+      }
       if (name === current) {
         const check = doc.createElement("span"); check.className = "notes-group-option-check";
         check.setAttribute("aria-hidden", "true"); check.textContent = "✓"; option.append(check);
       }
+      const remove = doc.createElement("button"); remove.type = "button"; remove.className = "notes-group-remove";
+      remove.textContent = "×"; remove.title = `删掉分组「${name}」`; remove.setAttribute("aria-label", `删掉分组 ${name}`);
+      remove.addEventListener("mousedown", (event) => event.preventDefault());
+      remove.addEventListener("click", (event) => {
+        event.preventDefault(); event.stopPropagation();
+        menuConfirmGroup = name; renderMenuOptions(target, menuNames); positionGroupMenu();
+      });
+      option.append(remove);
       // mousedown 阻止抢焦点：输入框保持焦点，click 再正式选。
       option.addEventListener("mousedown", (event) => event.preventDefault());
       option.addEventListener("click", (event) => { event.preventDefault(); chooseGroup(name); });
@@ -298,13 +371,16 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
     const names = query ? groups.filter((name) => name.toLowerCase().includes(query)) : groups;
     if (!names.length) { if (menuTarget === target) closeGroupMenu(); return; }
     if (menuTarget && menuTarget !== target) closeGroupMenu();
+    const targetChanged = menuTarget !== target;
     menuTarget = target;
+    if (targetChanged) menuConfirmGroup = "";
     target.setAttribute("aria-expanded", "true");
+    setCaretState(target, true);
     renderMenuOptions(target, names);
     groupMenu.hidden = false;
     positionGroupMenu();
   }
-  function wireGroupCombo(target) {
+  function wireGroupCombo(target, caret = groupCaretOf(target)) {
     target.setAttribute("role", "combobox");
     target.setAttribute("aria-autocomplete", "list");
     target.setAttribute("aria-expanded", "false");
@@ -312,13 +388,29 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
     target.setAttribute("autocomplete", "off");
     target.addEventListener("focus", () => openGroupMenu(target));
     target.addEventListener("click", () => { if (menuTarget !== target) openGroupMenu(target); });
-    target.addEventListener("input", () => { if (menuTarget === target) openGroupMenu(target, true); });
+    target.addEventListener("input", () => {
+      if (menuTarget !== target) return;
+      menuConfirmGroup = "";
+      openGroupMenu(target, true);
+    });
+    if (caret) {
+      // 箭头是真按钮：点一下展开，再点收起；mousedown 阻止输入框丢焦点。
+      caret.setAttribute("aria-haspopup", "listbox");
+      caret.addEventListener("mousedown", (event) => event.preventDefault());
+      caret.addEventListener("click", (event) => {
+        event.preventDefault(); event.stopPropagation();
+        if (menuTarget === target) closeGroupMenu();
+        else openGroupMenu(target);
+        target.focus({ preventScroll: true });
+      });
+    }
     target.addEventListener("keydown", (event) => {
       if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (menuTarget !== target) openGroupMenu(target);
         if (menuTarget !== target) return;
         event.preventDefault();
+        if (menuConfirmGroup) { menuConfirmGroup = ""; renderMenuOptions(target, menuNames); positionGroupMenu(); }
         const step = event.key === "ArrowDown" ? 1 : -1;
         menuActive = menuActive < 0 ? (step > 0 ? 0 : menuNames.length - 1) : (menuActive + step + menuNames.length) % menuNames.length;
         paintMenuActive(true);
@@ -327,7 +419,11 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
           event.preventDefault(); chooseGroup(menuNames[menuActive]);
         }
       } else if (event.key === "Escape") {
-        if (menuTarget === target) { event.preventDefault(); closeGroupMenu(); }
+        if (menuTarget === target) {
+          event.preventDefault();
+          if (menuConfirmGroup) { menuConfirmGroup = ""; renderMenuOptions(target, menuNames); positionGroupMenu(); }
+          else closeGroupMenu();
+        }
       } else if (event.key === "Tab") closeGroupMenu();
     });
   }
@@ -437,11 +533,12 @@ export function initQuickNotes({ hana, getSessionId, onLayout } = {}) {
       group.value = edit?.group ?? item.group;
       group.setAttribute("aria-label", "笔记分组"); group.placeholder = "分组（可不填）"; group.maxLength = QUICK_NOTES_GROUP_MAX;
       group.title = "点一下选已有分组，也可以直接打新的";
-      wireGroupCombo(group);
       const groupWrapEl = doc.createElement("span");
       groupWrapEl.className = `notes-group-wrap notes-group-wrap-edit${controller.groups().length ? " has-options" : ""}`;
-      const caret = doc.createElement("span"); caret.className = "notes-group-caret"; caret.setAttribute("aria-hidden", "true");
+      const caret = doc.createElement("button"); caret.type = "button"; caret.className = "notes-group-caret";
+      caret.tabIndex = -1; caret.setAttribute("aria-label", "展开已有分组"); caret.setAttribute("aria-haspopup", "listbox");
       groupWrapEl.append(group, caret);
+      wireGroupCombo(group);
       text.disabled = pending || locked; group.disabled = pending || locked;
       const saveEdit = button("保存修改", () => void saveEditDraft(item), "notes-btn notes-btn-primary", pending || locked || !controller.dirty(item));
       const discard = button("取消编辑", () => discardEdit(item), "notes-btn", pending);

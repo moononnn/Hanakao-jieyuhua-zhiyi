@@ -264,7 +264,49 @@ test("分组候选改为自绘菜单：不用原生 datalist，新建与编辑�
   assert.match(ui, /event\.key === "ArrowDown"/);
   assert.match(ui, /event\.key === "Escape"/);
   assert.match(css, /\.notes-group-menu[\s\S]*position: fixed/);
-  assert.match(css, /\.notes-group-option\.is-active/);
+  assert.match(css, /\.notes-group-option[^\n]*\.is-active/);
+});
+
+test("箭头是可点的展开/收起按钮，候选每行带叉叉并可二次确认删除分组", async () => {
+  const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../ui/assets/quick-notes.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../ui/assets/quick-notes.css", import.meta.url), "utf8");
+  assert.match(html, /<button id="notes-group-caret" class="notes-group-caret" type="button"[^>]*aria-haspopup="listbox"/);
+  assert.ok(ui.includes('caret.className = "notes-group-caret"') || ui.includes('className = "notes-group-caret"'), "编辑框也建箭头按钮");
+  assert.match(ui, /caret\.addEventListener\("click"/);
+  assert.match(ui, /if \(menuTarget === target\) closeGroupMenu\(\);/);
+  assert.match(ui, /doc\.activeElement !== target\)/);
+  assert.match(css, /\.notes-group-caret \{[^}]*cursor: pointer/s);
+  assert.match(css, /\.notes-group-remove \{/);
+  assert.match(css, /\.notes-group-option\.is-confirming/);
+  assert.match(ui, /notes-group-remove/);
+  assert.match(ui, /menuConfirmGroup = name/);
+  assert.match(ui, /notes-group-delete-confirm/);
+  assert.match(ui, /notes-group-delete-cancel/);
+  assert.match(ui, /\/quick-notes\/delete-group/);
+});
+
+test("删除分组：组内笔记变未分组、筛选放开、未保存编辑稿跟着清组名并追上版本", async () => {
+  const item = { id: "n1", revision: 1, text: "正文", group: "想法", done: false, pinned: false, createdAt: 1, updatedAt: 1, delivery: { state: "none" } };
+  const { controller: c, calls } = fixture((path, init) => path === "/quick-notes/delete-group"
+    ? { ok: true, removed: 1, items: [{ ...item, group: "", revision: 2 }, { ...item, id: "n2", group: "别的" }] } : { ok: true });
+  c.mergeItem(item); c.mergeItem({ ...item, id: "n2", group: "别的" });
+  c.setGroup("想法"); c.editDraft(item, { group: "想法", text: "正文改了一点点" });
+  const result = await c.removeGroup("想法");
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls[0], { path: "/quick-notes/delete-group", method: "POST", body: { group: "想法" } });
+  assert.equal(c.state.items.find((row) => row.id === "n1").group, "");
+  assert.equal(c.state.items.find((row) => row.id === "n2").group, "别的");
+  assert.equal(c.state.group, "");
+  assert.equal(c.state.edits.n1.group, "");
+  assert.equal(c.state.edits.n1.revision, 2);
+  assert.match(c.state.status, /已删掉分组「想法」/);
+  // 失败时列表不动、给提示。
+  const failed = fixture(() => ({ ok: false, error: "没落盘" })).controller;
+  failed.mergeItem(item);
+  assert.equal((await failed.removeGroup("想法")).ok, false);
+  assert.equal(failed.state.items[0].group, "想法");
+  assert.match(failed.state.status, /没落盘/);
 });
 
 test("列表分组标记可点：点一下只看该组、再点取消，与下拉同步", async () => {

@@ -7,7 +7,9 @@
 - 随手记（未发布）：
   - 修焦点绿框被裁：新建区 `.notes-editor` / `.notes-editor-body` 靠 `overflow:hidden` 做收起，原来 `outline-offset: 2px` 的外扩描边会被裁掉半圈。焦点描边改为内收 `outline-offset: -2px`（内联与外链两份 CSS 同步），实心主按钮和选中分组胶囊改反色描边；`select` 也补进焦点规则。
   - 分组候选（自绘菜单）：原生 datalist 面板是白底方角 + 系统字体，太丑，已改掉。新建与编辑的分组框都是 `role=combobox`，输入框内右侧自绘小箭头 `.notes-group-caret`；候选菜单 `.notes-group-menu[role=listbox]` 放在 `.notes-view` 里取同一套奶油色板，`position: fixed` 按输入框定位（躲开新建区的裁切，空间不够时向上翻），圆角卡片 + 轻阴影，选中项带勾，悬停/键盘高亮用主色浅底。候选来自已有笔记的分组（`controller.groups()`），聚焦/点击展开，打字按子串筛选，↑↓ 选、Enter 确认、Esc 收起，点候选直接填入并触发原有输入事件。只动界面，不改后端数据格式；`docs/DESIGN-SYSTEM.md` 控件家族补了这一行。
-  - 定向测试：`node --test tests/quick-notes-ui.test.js tests/quick-notes.test.js tests/suggest-panel-ui.test.js tests/dark-theme.test.js` 61 项全过；`node tests/helpers/quick-notes-browser.mjs` 18 组假宿主检查通过；临时假宿主探针截图确认「新建/编辑菜单浅色、深色、选区、键盘，菜单不被裁切」（探针已删）。未验：真实宿主面板里点候选项的手感。
+  - 箭头可点：`.notes-group-caret` 从装饰用的 span 换成真 `<button>`（22px 透明热区里画箭头，悬停亮主色浅底），点一下展开、再点收起，编辑框的分组框也有同一颗；`elementFromPoint` 实测命中箭头按钮。
+  - 删除分组：候选每行右侧带 `×`（`.notes-group-remove`），点了不直接删，先把那行变成确认条「删掉「xx」？组内笔记变未分组」+「删除 / 取消」（Esc 或点外面也取消）。确认后走新接口 `POST /quick-notes/delete-group` → 后端 `removeGroup` 把组内笔记的 `group` 清空、`revision`+1、`updatedAt` 更新，正文/置顶/处理状态/发送状态都不动，整批一次落盘，返回全部 items；控制器同步清掉当前分组筛选、把未保存编辑稿里的同名分组清掉并追上版本。状态行提示「已删掉分组「xx」，n 条笔记移出该分组。」不升数据版本，不改存储结构。
+  - 定向测试：`node --test tests/quick-notes-ui.test.js tests/quick-notes.test.js tests/suggest-panel-ui.test.js tests/dark-theme.test.js tests/ui-consistency.test.js` 69 项全过；`node tests/helpers/quick-notes-browser.mjs` 18 组假宿主检查通过；临时假宿主探针实测箭头点击开合、`×`→确认→取消/删除、删后候选减少且筛选同步，并截图看过浅色菜单与确认条（探针已删）。未验：真实宿主面板里点箭头与删除确认的手感。
 
 ## 记着但不在待发里的
 

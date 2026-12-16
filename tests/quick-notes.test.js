@@ -229,7 +229,45 @@ test("路由：列表 / 新建 / 改 / 置顶 / 收好", async () => {
   assert.equal(conflict.payload.code, "conflict");
 });
 
-test("发送：原文带换行照发，会话编号一个字不差", async () => {
+test("删分组：只摘组名，正文、处理状态和发送状态不动，一次落盘", async () => {
+  const sdk = createSdk();
+  const { store, call } = createHarness(sdk);
+  const a = await store.create({ text: "甲", group: "写作" });
+  const b = await store.create({ text: "乙", group: "写作" });
+  const c = await store.create({ text: "丙", group: "知意" });
+  const doneB = await store.setDone({ id: b.item.id, revision: b.item.revision, done: true });
+  const sending = await store.create({ text: "正在发", group: "写作" });
+  await store.beginDelivery({ id: sending.item.id, revision: sending.item.revision, sessionId: "s1" });
+
+  const result = await store.removeGroup({ group: "写作" });
+  assert.equal(result.removed, 3);
+  const byId = Object.fromEntries(result.items.map((row) => [row.id, row]));
+  for (const id of [a.item.id, b.item.id, sending.item.id]) {
+    assert.equal(byId[id].group, "", "组名清掉");
+  }
+  assert.equal(byId[a.item.id].text, "甲"); assert.equal(byId[a.item.id].revision, 2);
+  assert.equal(byId[b.item.id].done, true, "处理状态不动");
+  assert.equal(byId[sending.item.id].delivery.state, "sending", "发送状态不动");
+  assert.equal(byId[b.item.id].revision, doneB.item.revision + 1);
+  assert.equal(byId[c.item.id].group, "知意"); assert.equal(byId[c.item.id].revision, c.item.revision);
+
+  // 重开进程：确实已落盘
+  const reopened = createQuickNotesStore(sdk);
+  const listed = await reopened.list();
+  assert.equal(listed.items.filter((row) => row.group === "写作").length, 0);
+  assert.equal(listed.items.filter((row) => row.group === "知意").length, 1);
+
+  // 路由：再删知意、空分组拒绝、不存在的分组返回 0
+  const viaRoute = await call("POST", "/quick-notes/delete-group", { group: "知意" });
+  assert.equal(viaRoute.payload.ok, true); assert.equal(viaRoute.payload.removed, 1);
+  assert.ok(viaRoute.payload.items.every((row) => row.group === ""));
+  const bad = await call("POST", "/quick-notes/delete-group", { group: "   " });
+  assert.equal(bad.status, 400); assert.equal(bad.payload.code, "invalid_group");
+  const absent = await store.removeGroup({ group: "不存在" });
+  assert.equal(absent.removed, 0);
+});
+
+ test("发送：原文带换行照发，会话编号一个字不差", async () => {
   const sdk = createSdk();
   const { call, store } = createHarness(sdk);
   const { item } = await store.create({ text: "第一行\n第二行\n\n第四行" });
