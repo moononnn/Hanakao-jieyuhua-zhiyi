@@ -47,7 +47,7 @@
         {
           "id": "zhiyi-suggest",
           "title": "解语花·知意",
-          "icon": "assets/input-icon-sakura.png",
+          "icon": "assets/input-icon-sakura-branch.png",
           "tooltip": "推荐几句、帮你理顺、念给你听",
           "toolName": "jiegehua.zhiyi_suggest"
         }
