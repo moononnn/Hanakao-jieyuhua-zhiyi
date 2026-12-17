@@ -267,13 +267,13 @@ test("关机保存提醒只属关机：平时收着、点了关机才整行展�
   assert.doesNotMatch(script, /'mouseenter', 'mouseleave', 'focus', 'blur'/);
 });
 
-test("标题旁的小花换成生图抠的透明 PNG，不再内联手画 SVG", async () => {
+test("标题旁的樱枝是透明 PNG，不再内联手画 SVG", async () => {
   const html = await read("ui/suggest-panel.html");
   const css = await read("ui/assets/suggest-panel.css");
-  const png = await readFile(new URL("ui/assets/brand-flower.png", appRoot));
-  assert.match(html, /<img class="brand-mark" src="\.\/assets\/brand-flower\.png" alt="" aria-hidden="true"/);
+  const png = await readFile(new URL("ui/assets/brand-sakura.png", appRoot));
+  assert.match(html, /<img class="brand-mark" src="\.\/assets\/brand-sakura\.png" alt="" aria-hidden="true"/);
   assert.doesNotMatch(html, /<svg class="brand-mark"/);
   assert.ok(png.length > 3000, "图标是真实 PNG 素材，不是占位空文件");
   assert.equal(png.subarray(1, 4).toString(), "PNG");
-  assert.match(css, /\.brand-mark \{[^}]*width: auto; height: 24px; object-fit: contain/s);
+  assert.match(css, /\.brand-mark \{[^}]*width: auto; height: 22px; object-fit: contain/s);
 });
