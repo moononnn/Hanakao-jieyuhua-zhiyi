@@ -193,7 +193,7 @@
         // 按组控制列数：投喂一行 8，其余 9 列两行
         try {
           var holder = parent.closest('[style*="--menu-choice-columns"]');
-          if (holder) holder.style.setProperty('--menu-choice-columns', t.split(':')[1] === 'f' ? '8' : '8');
+          if (holder) holder.style.setProperty('--menu-choice-columns', t.split(':')[1] === 'f' ? '8' : '9');
         } catch (e) { /* ignore */ }
         if (!parent.getAttribute('data-zy-hover')) {
           parent.setAttribute('data-zy-hover', '1');
