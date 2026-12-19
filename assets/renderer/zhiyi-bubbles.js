@@ -75,10 +75,42 @@
 
   var FOOD_EMOJI = { coffee: '☕', tea: '🍵', lollipop: '🍭', boba: '🧋', cookie: '🍪', cake: '🍰', strawberry: '🍓', chocolate: '🍫' };
   var MOOD_EMOJI = { happy: '😄', love: '🥰', starry: '🤩', moved: '🥹', drool: '🤤', cuddle: '🫂', shy: '😳', proud: '😎', giggle: '🤭', eyeroll: '🙄', pout: '😗', speechless: '😶', cracked: '🤯', grumpy: '😤', sweat: '😅', scared: '😨', guilty: '😬', confused: '🤔' };
-  function slugOfEmoji(emoji) {
+  // 伙伴（agent）自己贴表情时用的是普通 emoji，这边把常见的对到茶话会那 18 个情绪图
+  var MOOD_ALIASES = {
+    '❤': 'love', '💗': 'love', '💓': 'love', '💕': 'love', '🥰': 'love', '😍': 'love', '😘': 'love', '😻': 'love',
+    '😂': 'giggle', '🤣': 'giggle', '😆': 'giggle', '🤭': 'giggle',
+    '😁': 'happy', '😊': 'happy', '☺': 'happy', '😄': 'happy', '😃': 'happy', '😀': 'happy', '🙂': 'happy',
+    '🤩': 'starry', '✨': 'starry', '🌟': 'starry',
+    '🥹': 'moved', '🥺': 'moved', '😢': 'moved', '😭': 'moved',
+    '🤤': 'drool', '😋': 'drool',
+    '🫂': 'cuddle', '🤗': 'cuddle',
+    '😳': 'shy',
+    '😎': 'proud', '😏': 'proud', '😌': 'proud',
+    '🙄': 'eyeroll',
+    '😗': 'pout', '😒': 'pout', '😕': 'pout',
+    '😶': 'speechless', '😑': 'speechless',
+    '🤯': 'cracked', '😱': 'cracked',
+    '😤': 'grumpy', '😠': 'grumpy', '😡': 'grumpy',
+    '😅': 'sweat', '😓': 'sweat',
+    '😨': 'scared', '😰': 'scared',
+    '😬': 'guilty',
+    '🤔': 'confused',
+    '🥹': 'moved'
+  };
+  function normEmoji(v) { return String(v || '').replace(/\uFE0F/g, ''); }
+  function slugOfEmoji(emoji, allowAlias) {
     var e = String(emoji || '');
     for (var k in FOOD_EMOJI) if (FOOD_EMOJI[k] === e) return { dir: 'food', slug: k };
     for (var m in MOOD_EMOJI) if (MOOD_EMOJI[m] === e) return { dir: REACTION_THEME === 'oc' ? 'oc' : 'teacup', slug: m };
+    if (allowAlias) {
+      var n = normEmoji(e);
+      var alias = MOOD_ALIASES[n];
+      if (alias && MOOD_EMOJI[alias] !== undefined) {
+        // 如果 alias 对应的标准 emoji 本身带 VS16 也无所谓，按归一的 key 查
+        for (var mm in MOOD_EMOJI) if (normEmoji(MOOD_EMOJI[mm]) === normEmoji(MOOD_EMOJI[alias] || '')) { alias = mm; break; }
+        return { dir: REACTION_THEME === 'oc' ? 'oc' : 'teacup', slug: alias };
+      }
+    }
     return null;
   }
   function reactionUrl(token) {
@@ -88,10 +120,10 @@
     if (!dir || !/^[a-z]+$/.test(p[2])) return '';
     return REACTION_BASE + dir + '/' + p[2] + '.png';
   }
-  function reactionUrlForStored(v) {
+  function reactionUrlForStored(v, allowAlias) {
     var tokenUrl = reactionUrl(v);
     if (tokenUrl) return tokenUrl;
-    var hit = slugOfEmoji(v);
+    var hit = slugOfEmoji(v, allowAlias);
     return hit ? REACTION_BASE + hit.dir + '/' + hit.slug + '.png' : '';
   }
 
@@ -232,20 +264,23 @@
     for (var j = 0; j < badges.length; j++) {
       var b = badges[j];
       var bt = b.getAttribute('data-zy-emoji');
+      var row = null; try { row = b.closest('[data-reaction-badge-row]'); } catch (e0) {}
+      // side === 'user' 的行（对方消息）里显示的是伙伴贴的表情，允许把普通 emoji 对成情绪图
+      var allowAlias = !!(row && row.getAttribute('data-reaction-side') === 'user');
       if (!bt) {
         var raw = (b.textContent || '').trim();
-        if (!slugOfEmoji(raw)) continue;
+        if (!slugOfEmoji(raw, allowAlias)) continue;
         bt = raw;
         b.setAttribute('data-zy-rx', '1');
         b.setAttribute('data-zy-emoji', bt);
         b.innerHTML = '';
         var bi = document.createElement('img');
-        bi.src = reactionUrlForStored(bt); bi.alt = b.getAttribute('aria-label') || bt; bi.draggable = false;
+        bi.src = reactionUrlForStored(bt, allowAlias); bi.alt = b.getAttribute('aria-label') || bt; bi.draggable = false;
         bi.style.width = '1.6em'; bi.style.height = '1.6em'; bi.style.objectFit = 'contain'; bi.style.display = 'block';
         b.appendChild(bi);
       } else {
         var im = b.querySelector('img');
-        var want = reactionUrlForStored(bt);
+        var want = reactionUrlForStored(bt, allowAlias);
         if (im && want && im.getAttribute('src') !== want) im.src = want;
       }
     }
