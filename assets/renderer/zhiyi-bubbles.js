@@ -51,6 +51,7 @@
       if (typeof value === 'string' && value && value !== 'plain') root.setAttribute(name, value);
       else root.removeAttribute(name);
     }
+    try { applyBubbleEffectsConfig(config); } catch (e) { /* ignore */ }
   }
 
   function applyReactionMode(mode) {
@@ -368,6 +369,282 @@
     if (!mo) return;
     try { mo.disconnect(); } catch (e) { /* ignore */ }
     mo = null;
+  }
+
+  // ── 气泡附加层：珠贝星芒 / 逐条错相位 / 悬停珠光与金箔翻边 ──
+  // 宿主样式里珠贝的细粉和四芒星都是纯 CSS；四芒星需要一枚空 span，
+  // 悬停珠光（珠贝）与金边翻箔（金箔）需要一枚随指针走的 span。
+  // 这三处都只改标签与 CSS 变量，不碰聊天文字；配置换成别的皮肤就清掉。
+  var ZB_SELECTORS = {
+    'casual-me': '[data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]',
+    'casual-ta': '[data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])',
+    'chat-me': '[data-card-instance-id="card:home-chat"] [data-user-bubble]',
+    'chat-ta': '[data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content',
+    'code-me': '[data-card-instance-id="card:code-chat"] [data-user-bubble]',
+    'code-ta': '[data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content'
+  };
+  var ZB_STAGGER = ['-1.7s', '-4.3s', '-7.1s', '-2.9s', '-5.8s', '-0.9s', '-6.4s', '-3.6s', '-8.2s'];
+  var zbActive = [];
+  var zbKey = '';
+  var zbTimer = null;
+  var zbObserver = null;
+  function zbHasGlint(b) {
+    try {
+      var kids = b.children || [];
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i] && String(kids[i].className || '').indexOf('zb-glint') !== -1) return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  function decorateZhubeiBubbles() {
+    if (!zbActive.length) return;
+    var index = 0;
+    try {
+      for (var k = 0; k < zbActive.length; k++) {
+        var sel = ZB_SELECTORS[zbActive[k]];
+        if (!sel) continue;
+        var nodes = document.querySelectorAll(sel);
+        for (var i = 0; i < nodes.length; i++) {
+          var b = nodes[i];
+          if (!b) continue;
+          if (!zbHasGlint(b) && b.appendChild) {
+            try {
+              var g = document.createElement('span');
+              g.className = 'zb-glint';
+              if (g.setAttribute) g.setAttribute('aria-hidden', 'true');
+              b.appendChild(g);
+            } catch (e2) { /* ignore */ }
+          }
+          if (b.style && b.style.setProperty) {
+            try {
+              if (b.setAttribute) b.setAttribute('data-zy-fx', '1');
+              b.style.setProperty('--fx-delay', ZB_STAGGER[index % ZB_STAGGER.length]);
+            } catch (e3) { /* ignore */ }
+          }
+          index++;
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function cleanupZhubeiKey(key) {
+    try {
+      var sel = ZB_SELECTORS[key];
+      if (!sel) return;
+      var nodes = document.querySelectorAll(sel);
+      for (var i = 0; i < nodes.length; i++) {
+        var b = nodes[i];
+        if (!b) continue;
+        try {
+          var kids = b.children || [];
+          for (var j = kids.length - 1; j >= 0; j--) {
+            var kid = kids[j];
+            if (kid && String(kid.className || '').indexOf('zb-glint') !== -1 && b.removeChild) b.removeChild(kid);
+          }
+        } catch (e0) { /* ignore */ }
+        try {
+          if (b.getAttribute && b.getAttribute('data-zy-fx') === '1') {
+            b.removeAttribute('data-zy-fx');
+            if (b.style && b.style.removeProperty) b.style.removeProperty('--fx-delay');
+          }
+        } catch (e1) { /* ignore */ }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  // 聊页/Code 页流式输出时 DOM 变得快，等安静 180ms 再插星芒，不跟着每个字一顿操作。
+  function scheduleZhubeiDecorateSoon() {
+    if (!zbActive.length) return;
+    try { if (typeof clearTimeout === 'function') clearTimeout(zbTimer); } catch (e0) { /* ignore */ }
+    zbTimer = setTimeout(function () {
+      zbTimer = null;
+      if (!zbActive.length) return;
+      decorateZhubeiBubbles();
+      try { if (zbObserver) zbObserver.takeRecords(); } catch (e) { /* ignore */ }
+    }, 180);
+  }
+  function startZhubeiObserver() {
+    if (zbObserver || typeof MutationObserver === 'undefined' || !document.body) return;
+    zbObserver = new MutationObserver(function () {
+      if (!zbActive.length) return;
+      scheduleZhubeiDecorateSoon();
+    });
+    try { zbObserver.observe(document.body, { childList: true, subtree: true }); } catch (e) { /* ignore */ }
+  }
+  function stopZhubeiObserver() {
+    if (zbTimer) { try { clearTimeout(zbTimer); } catch (e0) { /* ignore */ } zbTimer = null; }
+    if (!zbObserver) return;
+    try { zbObserver.disconnect(); } catch (e) { /* ignore */ }
+    zbObserver = null;
+  }
+
+  var HOVER_BEAMS = [
+    { flag: '--pearl-beam-on', className: 'pearl-beam', x: '--pearl-x', y: '--pearl-y' },
+    { flag: '--jinbo-turn-on', className: 'jinbo-turn', x: '--jinbo-x', y: '--jinbo-y' }
+  ];
+  var BEAM_SELECTOR = [
+    '[data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]',
+    '[data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]',
+    '[data-card-instance-id="card:home-chat"] [data-user-bubble]',
+    '[data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content',
+    '[data-card-instance-id="card:code-chat"] [data-user-bubble]',
+    '[data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content'
+  ].join(',');
+  var beamActive = false;
+  var beamTracking = false;
+  var beamHost = null;
+  var beamNode = null;
+  var beamKind = null;
+  var beamRaf = 0;
+  var beamNext = null;
+  function beamBubbleOf(target) {
+    if (!target || typeof target.closest !== 'function') return null;
+    try { return target.closest(BEAM_SELECTOR); } catch (e) { return null; }
+  }
+  function detachBeam() {
+    if (beamNode && beamNode.parentNode) {
+      try { beamNode.parentNode.removeChild(beamNode); } catch (e0) { /* ignore */ }
+    }
+    if (beamHost && beamHost.style && beamHost.style.removeProperty) {
+      try {
+        beamHost.style.removeProperty('--pearl-x');
+        beamHost.style.removeProperty('--pearl-y');
+        beamHost.style.removeProperty('--jinbo-x');
+        beamHost.style.removeProperty('--jinbo-y');
+      } catch (e1) { /* ignore */ }
+    }
+    beamHost = null;
+    beamKind = null;
+    beamNext = null;
+  }
+  function beamKindFor(bubble) {
+    if (!bubble || typeof window.getComputedStyle !== 'function') return null;
+    try {
+      var style = window.getComputedStyle(bubble);
+      for (var i = 0; i < HOVER_BEAMS.length; i++) {
+        var item = HOVER_BEAMS[i];
+        if (style.getPropertyValue(item.flag).trim() === '1') return item;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function attachBeam(bubble) {
+    if (beamHost === bubble && beamKind) {
+      if (beamNode && beamNode.parentNode !== bubble) {
+        try { bubble.appendChild(beamNode); } catch (e0) { /* ignore */ }
+      }
+      return true;
+    }
+    var kind = beamKindFor(bubble);
+    if (!kind) {
+      if (beamHost === bubble) detachBeam();
+      return false;
+    }
+    if (beamHost && beamHost !== bubble) detachBeam();
+    if (!beamNode) {
+      beamNode = document.createElement('span');
+      if (beamNode.setAttribute) beamNode.setAttribute('aria-hidden', 'true');
+    }
+    beamNode.className = kind.className;
+    try { bubble.appendChild(beamNode); } catch (e1) { return false; }
+    beamHost = bubble;
+    beamKind = kind;
+    return true;
+  }
+  function flushBeam() {
+    beamRaf = 0;
+    var job = beamNext;
+    beamNext = null;
+    if (!job || !job.bubble || job.bubble.isConnected === false || !beamNode || beamNode.parentNode !== job.bubble) return;
+    try {
+      job.bubble.style.setProperty(job.kind.x, job.x + '%');
+      job.bubble.style.setProperty(job.kind.y, job.y + '%');
+    } catch (e) { /* ignore */ }
+  }
+  function onBeamPointer(event) {
+    if (!beamActive) return;
+    if (event.pointerType === 'touch') return;
+    var bubble = beamBubbleOf(event.target);
+    if (!bubble) return;
+    if (!attachBeam(bubble)) return;
+    var rect = bubble.getBoundingClientRect ? bubble.getBoundingClientRect() : null;
+    if (!rect || !rect.width || !rect.height) return;
+    var x = ((event.clientX - rect.left) / rect.width) * 100;
+    var y = ((event.clientY - rect.top) / rect.height) * 100;
+    if (!isFinite(x)) x = 50;
+    if (!isFinite(y)) y = 50;
+    beamNext = {
+      bubble: bubble,
+      kind: beamKind,
+      x: Math.min(100, Math.max(0, x)),
+      y: Math.min(100, Math.max(0, y))
+    };
+    if (beamRaf) return;
+    if (typeof requestAnimationFrame === 'function') beamRaf = requestAnimationFrame(flushBeam);
+    else flushBeam();
+  }
+  function onBeamPointerOut(event) {
+    if (!beamHost) return;
+    var bubble = beamBubbleOf(event.target);
+    if (!bubble || bubble !== beamHost) return;
+    var next = event.relatedTarget;
+    if (next && bubble.contains && bubble.contains(next)) return;
+    detachBeam();
+  }
+  function startBeamTracking() {
+    if (beamTracking || typeof document.addEventListener !== 'function') return;
+    beamTracking = true;
+    document.addEventListener('pointermove', onBeamPointer, { passive: true });
+    document.addEventListener('pointerover', onBeamPointer, { passive: true });
+    document.addEventListener('pointerout', onBeamPointerOut, { passive: true });
+  }
+  function stopBeamTracking() {
+    if (!beamTracking) return;
+    beamTracking = false;
+    try {
+      if (typeof document.removeEventListener === 'function') {
+        document.removeEventListener('pointermove', onBeamPointer);
+        document.removeEventListener('pointerover', onBeamPointer);
+        document.removeEventListener('pointerout', onBeamPointerOut);
+      }
+    } catch (e) { /* ignore */ }
+    if (beamRaf && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(beamRaf); } catch (e2) { /* ignore */ }
+    }
+    beamRaf = 0;
+    detachBeam();
+  }
+  function applyBubbleEffectsConfig(config) {
+    var active = [];
+    var needBeam = false;
+    for (var s = 0; s < 3; s++) {
+      var surface = s === 0 ? 'casual' : (s === 1 ? 'chat' : 'code');
+      for (var h = 0; h < 2; h++) {
+        var side = h === 0 ? 'me' : 'ta';
+        var value = config && config[surface] ? config[surface][side] : '';
+        if (value === 'zhubei') active.push(surface + '-' + side);
+        if (value === 'zhubei' || value === 'jinbo') needBeam = true;
+      }
+    }
+    var nextKey = active.join(',');
+    if (nextKey !== zbKey) {
+      var old = zbActive;
+      for (var oi = 0; oi < old.length; oi++) {
+        if (active.indexOf(old[oi]) === -1) cleanupZhubeiKey(old[oi]);
+      }
+      zbActive = active;
+      zbKey = nextKey;
+      if (zbActive.length) {
+        startZhubeiObserver();
+        decorateZhubeiBubbles();
+      } else {
+        stopZhubeiObserver();
+      }
+    }
+    if (needBeam !== beamActive) {
+      beamActive = needBeam;
+      if (needBeam) startBeamTracking();
+      else stopBeamTracking();
+    }
   }
 
   function poll() {

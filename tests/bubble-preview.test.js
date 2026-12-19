@@ -62,3 +62,18 @@ test('渲染层 CSS：me / ta 目标选择器特异性配平，me 覆盖规则�
   // ta 侧原来那枚排除自身气泡的 :not 还在（正是它把 ta 分支的特异性抬高了一格）
   assert.ok(host.includes('[class*="_bubble_"]:not([class*="_bubbleUser_"])'));
 });
+
+test('渲染层 CSS：@property 不再被塞 !important，珠贝细粉五组与星芒可用', () => {
+  const host = fs.readFileSync(path.join(appRoot, 'assets/bubbles-host.css'), 'utf8');
+  assert.equal(/syntax: "<number>"[^;]*!important/.test(host), false, '@property 描述符不能带 !important，否则动画插值失效');
+  for (const v of ['--zhubei-p1', '--zhubei-p2', '--zhubei-p3', '--zhubei-p4', '--zhubei-p5', '--zhubei-g1', '--zhubei-g2']) {
+    assert.ok(host.includes(`@property ${v} { syntax: "<number>"; inherits: false;`), `缺注册 ${v}`);
+  }
+  assert.ok(host.includes('@keyframes zhubei-dust-a'));
+  assert.ok(host.includes('@keyframes zhubei-star-a'));
+  assert.ok(host.includes('@keyframes zhubei-star-b'));
+  assert.ok(host.includes('.zb-glint'));
+  assert.equal(host.includes('zhubei-glitter.webp'), false, '宿主样式不再引用循环闪粉图');
+  assert.ok(host.includes('rgba(255, 186, 222, var(--zhubei-p4))'), '逐点配色应保留在宿主样式里');
+  assert.ok(css.includes('@property --zhubei-p1'), '设置页预览样式也要注册珠贝细粉变量');
+});

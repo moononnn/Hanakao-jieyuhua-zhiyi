@@ -358,9 +358,9 @@ html[data-zy-casual-ta="sakura"] [data-chat-surface-pane="casual"] [data-bubble]
    样张 3/11 + 2px 边 = 28px 高、左右共 26px，不再比别的款胖一圈。
    减少动态时统一停成静态彩边（见文件末尾的 reduced-motion）。 */
 @property --rainbow-angle {
-  syntax: "<angle>" !important;
-  inherits: false !important;
-  initial-value: 0deg !important;
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 html[data-zy-casual-me="rainbow"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]) {
   --rainbow-angle: 0deg !important;
@@ -1335,7 +1335,7 @@ html[data-zy-casual-ta="jinbo"] [data-chat-surface-pane="casual"] [data-bubble] 
 /* 星河：不再整条光带平移。四层错落星点，各用自己注册的透明度变量，
    按 2.9 / 3.7 / 4.3 / 5.1s 不同节奏各自闪，相位错开；
    整层不动，只让星点一明一暗。 */
-@property --xinghe-a { syntax: "<number>" !important; inherits: false !important; initial-value: .8 !important; }
+@property --xinghe-a { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --xinghe-b { syntax: "<number>"; inherits: false; initial-value: .75; }
 @property --xinghe-c { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --xinghe-d { syntax: "<number>"; inherits: false; initial-value: .7; }
@@ -1382,7 +1382,7 @@ html.zy-never.ta::after {
 
 /* 金箔：不再整条光带横移。四层细金粉各自有自己的透明度变量，
    错开节奏一颗颗亮起来；它们不动，只在原地闪着微光。 */
-@property --jinbo-a { syntax: "<number>" !important; inherits: false !important; initial-value: .75 !important; }
+@property --jinbo-a { syntax: "<number>"; inherits: false; initial-value: .75; }
 @property --jinbo-b { syntax: "<number>"; inherits: false; initial-value: .7; }
 @property --jinbo-c { syntax: "<number>"; inherits: false; initial-value: .78; }
 @property --jinbo-d { syntax: "<number>"; inherits: false; initial-value: .65; }
@@ -1620,7 +1620,7 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 
 /* 流萤：五只萤火各自注册透明度变量，按不同节奏明灭；
    同一层上让背景位置各自绕小圈慢慢游，不做整层平移光带。 */
-@property --liuying-a { syntax: "<number>" !important; inherits: false !important; initial-value: .8 !important; }
+@property --liuying-a { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --liuying-b { syntax: "<number>"; inherits: false; initial-value: .68; }
 @property --liuying-c { syntax: "<number>"; inherits: false; initial-value: .74; }
 @property --liuying-d { syntax: "<number>"; inherits: false; initial-value: .7; }
@@ -1697,16 +1697,25 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   100% { background-position: 0.0px 3.4px, 4.2px -0.5px, -1.7px -2.9px, -3.8px 0.0px, 2.8px -2.9px; }
 }
 
-/* 珠贝：边沿两团粉/蓝珠光慢慢呼吸；细碎闪粉是一张循环动画 WebP，
-   小星芒和细闪点各自错峰亮起，像珠母贝壳上撒了一层闪粉。
+/* 珠贝（2026-12-19 换新细粉）：一套手摆的 28 颗极细彩点，不再用循环闪粉 WebP。
+   点分五组错峰明灭（5.6 / 7.4 / 9.3 / 11.5 / 13.6s），每条气泡靠 --fx-delay 错相位；
+   左端聚粉紫暖簇、右端聚蓝绿冷簇，中间留稀，奶白 / 浅粉 / 香槟金 / 薄荷 / 浅蓝 / 淡紫逐点混用。
+   另有两枚小四芒星（左上 7px 粉白、右下 5px 蓝白）由 .zb-glint 层画；panel 只按 CSS 约定插空 span，
+   默认隐藏，只有珠贝气泡里的 .zb-glint 才显示。
+   边沿两团粉/蓝珠光保留，但压淡到不抢细粉。
    鼠标放上去时，气泡里挂一枚 .pearl-beam：拿静态细珠光粉图当光源本身，
    再用一条跟着指针左右走的竖列柔边遮罩，只照亮这一竖列里的细粉；
    颜色从竖列上头的粉金过渡到下头的淡青紫，像竖着扫过一道珠光。
    没有中心向外的圆环，也没有整片渐变糊上去。
    珠光层横向铺到气泡两端（左右 inset 0，圆角 112*unit 跟壳端部走）；
    之前左右各缩 68*unit 再裁小圆角，右侧蓝珠光会提前收成一道内圆弧。 */
-@property --zhubei-g1 { syntax: "<number>" !important; inherits: false !important; initial-value: .34 !important; }
-@property --zhubei-g2 { syntax: "<number>"; inherits: false; initial-value: .3; }
+@property --zhubei-p1 { syntax: "<number>"; inherits: false; initial-value: .18; }
+@property --zhubei-p2 { syntax: "<number>"; inherits: false; initial-value: .16; }
+@property --zhubei-p3 { syntax: "<number>"; inherits: false; initial-value: .16; }
+@property --zhubei-p4 { syntax: "<number>"; inherits: false; initial-value: .2; }
+@property --zhubei-p5 { syntax: "<number>"; inherits: false; initial-value: .1; }
+@property --zhubei-g1 { syntax: "<number>"; inherits: false; initial-value: .1; }
+@property --zhubei-g2 { syntax: "<number>"; inherits: false; initial-value: .08; }
 :is(
   html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]),
   html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])
@@ -1739,9 +1748,7 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 }
 :is(
   html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]),
-  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]),
-  html.zy-never.me,
-  html.zy-never.ta
+  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])
 )::after {
   top: calc(14 * var(--water-unit) * 1px) !important;
   right: 0 !important;
@@ -1749,23 +1756,278 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
-  background:
-    url("zhiyi-bubbles/light-bubbles/zhubei-glitter.webp") var(--fx-shift, 0px) 50% / auto 100% repeat-x,
-    radial-gradient(ellipse 34% 64% at 7% 38%, rgba(255, 193, 220, var(--zhubei-g1)) 0, rgba(255, 193, 220, 0) 70%) 0 0 / 100% 100% no-repeat,
-    radial-gradient(ellipse 32% 64% at 93% 62%, rgba(162, 211, 246, var(--zhubei-g2)) 0, rgba(162, 211, 246, 0) 72%) 100% 100% / 100% 100% no-repeat !important;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 186, 222, var(--zhubei-p4)) 0 0.66px, rgba(255, 186, 222, 0) 1.45px),
+    radial-gradient(circle at 50% 50%, rgba(158, 210, 255, var(--zhubei-p4)) 0 0.62px, rgba(158, 210, 255, 0) 1.4px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p4)) 0 0.7px, rgba(255, 252, 246, 0) 1.55px),
+    radial-gradient(circle at 50% 50%, rgba(255, 168, 210, var(--zhubei-p1)) 0 0.5px, rgba(255, 168, 210, 0) 1.1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 206, 224, var(--zhubei-p1)) 0 0.4px, rgba(255, 206, 224, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(226, 180, 240, var(--zhubei-p1)) 0 0.46px, rgba(226, 180, 240, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 178, var(--zhubei-p1)) 0 0.38px, rgba(255, 226, 178, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(150, 200, 255, var(--zhubei-p2)) 0 0.48px, rgba(150, 200, 255, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(164, 226, 255, var(--zhubei-p2)) 0 0.42px, rgba(164, 226, 255, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(172, 186, 255, var(--zhubei-p2)) 0 0.46px, rgba(172, 186, 255, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(178, 240, 214, var(--zhubei-p2)) 0 0.36px, rgba(178, 240, 214, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p3)) 0 0.42px, rgba(255, 252, 246, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 204, 182, var(--zhubei-p3)) 0 0.4px, rgba(255, 204, 182, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 190, var(--zhubei-p3)) 0 0.38px, rgba(255, 238, 190, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(210, 190, 255, var(--zhubei-p3)) 0 0.42px, rgba(210, 190, 255, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 196, 222, var(--zhubei-p3)) 0 0.36px, rgba(255, 196, 222, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(250, 246, 238, var(--zhubei-p5)) 0 0.3px, rgba(250, 246, 238, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.3px, rgba(255, 214, 232, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(200, 228, 255, var(--zhubei-p5)) 0 0.28px, rgba(200, 228, 255, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 210, var(--zhubei-p5)) 0 0.3px, rgba(255, 238, 210, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(228, 214, 255, var(--zhubei-p5)) 0 0.28px, rgba(228, 214, 255, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(206, 240, 246, var(--zhubei-p5)) 0 0.28px, rgba(206, 240, 246, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(250, 246, 238, var(--zhubei-p5)) 0 0.32px, rgba(250, 246, 238, 0) 0.82px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.28px, rgba(255, 214, 232, 0) 0.78px),
+    radial-gradient(circle at 50% 50%, rgba(200, 228, 255, var(--zhubei-p5)) 0 0.3px, rgba(200, 228, 255, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 210, var(--zhubei-p5)) 0 0.28px, rgba(255, 238, 210, 0) 0.78px),
+    radial-gradient(circle at 50% 50%, rgba(228, 214, 255, var(--zhubei-p5)) 0 0.3px, rgba(228, 214, 255, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(206, 240, 246, var(--zhubei-p5)) 0 0.28px, rgba(206, 240, 246, 0) 0.78px),
+    radial-gradient(ellipse 42% 78% at 8% 32%, rgba(255, 211, 234, var(--zhubei-g1)) 0, rgba(255, 211, 234, 0) 72%),
+    radial-gradient(ellipse 40% 78% at 92% 68%, rgba(196, 226, 255, var(--zhubei-g2)) 0, rgba(196, 226, 255, 0) 72%) !important;
+  background-size:
+    3.3px 3.3px,
+    3.2px 3.2px,
+    3.5px 3.5px,
+    2.6px 2.6px,
+    2.3px 2.3px,
+    2.5px 2.5px,
+    2.2px 2.2px,
+    2.5px 2.5px,
+    2.4px 2.4px,
+    2.5px 2.5px,
+    2.2px 2.2px,
+    2.4px 2.4px,
+    2.3px 2.3px,
+    2.2px 2.2px,
+    2.4px 2.4px,
+    2.2px 2.2px,
+    2px 2px,
+    2px 2px,
+    1.9px 1.9px,
+    2px 2px,
+    1.9px 1.9px,
+    1.9px 1.9px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    100% 100%,
+    100% 100% !important;
+  background-position:
+    10% 50%,
+    69% 62%,
+    88% 46%,
+    4% 26%,
+    9% 68%,
+    15% 40%,
+    21% 76%,
+    78% 24%,
+    85% 58%,
+    92% 32%,
+    96% 70%,
+    34% 54%,
+    45% 24%,
+    55% 74%,
+    66% 46%,
+    73% 70%,
+    26% 22%,
+    39% 78%,
+    50% 48%,
+    62% 26%,
+    81% 82%,
+    95% 22%,
+    12% 86%,
+    30% 40%,
+    44% 66%,
+    60% 40%,
+    70% 82%,
+    90% 60%,
+    0 0,
+    0 0 !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
   animation:
-    zhubei-sheen-a 7.2s ease-in-out calc(var(--fx-delay, 0s) - 1.0s) infinite,
-    zhubei-sheen-b 8.6s ease-in-out calc(var(--fx-delay, 0s) - 2.8s) infinite !important;
+    zhubei-dust-a 5.6s ease-in-out calc(var(--fx-delay, 0s) - 1.9s) infinite,
+    zhubei-dust-b 7.4s ease-in-out calc(var(--fx-delay, 0s) - 4.2s) infinite,
+    zhubei-dust-c 9.3s ease-in-out calc(var(--fx-delay, 0s) - 2.5s) infinite,
+    zhubei-dust-d 11.5s ease-in-out calc(var(--fx-delay, 0s) - 5.3s) infinite,
+    zhubei-dust-e 13.6s ease-in-out calc(var(--fx-delay, 0s) - 7s) infinite,
+    zhubei-sheen-a 9.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite,
+    zhubei-sheen-b 11.4s ease-in-out calc(var(--fx-delay, 0s) - 4.8s) infinite !important;
+}
+@keyframes zhubei-dust-a {
+  0%, 100% { --zhubei-p1: .10; }
+  18% { --zhubei-p1: .30; }
+  34% { --zhubei-p1: .82; }
+  50% { --zhubei-p1: .38; }
+  68% { --zhubei-p1: .66; }
+  84% { --zhubei-p1: .24; }
+}
+@keyframes zhubei-dust-b {
+  0%, 100% { --zhubei-p2: .08; }
+  22% { --zhubei-p2: .66; }
+  40% { --zhubei-p2: .22; }
+  57% { --zhubei-p2: .80; }
+  72% { --zhubei-p2: .36; }
+  88% { --zhubei-p2: .16; }
+}
+@keyframes zhubei-dust-c {
+  0%, 100% { --zhubei-p3: .12; }
+  26% { --zhubei-p3: .44; }
+  42% { --zhubei-p3: .78; }
+  60% { --zhubei-p3: .30; }
+  74% { --zhubei-p3: .56; }
+  90% { --zhubei-p3: .18; }
+}
+@keyframes zhubei-dust-d {
+  0%, 100% { --zhubei-p4: .10; }
+  28% { --zhubei-p4: .46; }
+  46% { --zhubei-p4: .94; }
+  62% { --zhubei-p4: .36; }
+  78% { --zhubei-p4: .62; }
+  94% { --zhubei-p4: .20; }
+}
+@keyframes zhubei-dust-e {
+  0%, 100% { --zhubei-p5: .05; }
+  30% { --zhubei-p5: .28; }
+  52% { --zhubei-p5: .46; }
+  74% { --zhubei-p5: .20; }
+  88% { --zhubei-p5: .30; }
 }
 @keyframes zhubei-sheen-a {
-  0%, 100% { --zhubei-g1: .26; }
-  46% { --zhubei-g1: .82; }
-  72% { --zhubei-g1: .62; }
+  0%, 100% { --zhubei-g1: .06; }
+  50% { --zhubei-g1: .26; }
+  74% { --zhubei-g1: .18; }
 }
 @keyframes zhubei-sheen-b {
-  0%, 100% { --zhubei-g2: .22; }
-  54% { --zhubei-g2: .78; }
-  80% { --zhubei-g2: .58; }
+  0%, 100% { --zhubei-g2: .05; }
+  56% { --zhubei-g2: .24; }
+  80% { --zhubei-g2: .16; }
+}
+
+/* 设置页小样张：只有 50×28 左右，不能塞 28 颗；换成 8 颗更疏的小点，底光一样压淡。 */
+html.zy-never.me::after,
+html.zy-never.ta::after {
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
+  border-radius: calc(112 * var(--water-unit) * 1px) !important;
+  mix-blend-mode: normal !important;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(158, 210, 255, var(--zhubei-p4)) 0 0.5px, rgba(158, 210, 255, 0) 1.12px),
+    radial-gradient(circle at 50% 50%, rgba(255, 168, 210, var(--zhubei-p1)) 0 0.42px, rgba(255, 168, 210, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 178, var(--zhubei-p1)) 0 0.32px, rgba(255, 226, 178, 0) 0.82px),
+    radial-gradient(circle at 50% 50%, rgba(150, 200, 255, var(--zhubei-p2)) 0 0.4px, rgba(150, 200, 255, 0) 0.92px),
+    radial-gradient(circle at 50% 50%, rgba(178, 240, 214, var(--zhubei-p2)) 0 0.3px, rgba(178, 240, 214, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p3)) 0 0.36px, rgba(255, 252, 246, 0) 0.86px),
+    radial-gradient(circle at 50% 50%, rgba(210, 190, 255, var(--zhubei-p3)) 0 0.34px, rgba(210, 190, 255, 0) 0.84px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.26px, rgba(255, 214, 232, 0) 0.7px),
+    radial-gradient(ellipse 42% 78% at 8% 32%, rgba(255, 211, 234, var(--zhubei-g1)) 0, rgba(255, 211, 234, 0) 72%),
+    radial-gradient(ellipse 40% 78% at 92% 68%, rgba(196, 226, 255, var(--zhubei-g2)) 0, rgba(196, 226, 255, 0) 72%) !important;
+  background-size:
+    2.6px 2.6px,
+    2.3px 2.3px,
+    2px 2px,
+    2.2px 2.2px,
+    2px 2px,
+    2.1px 2.1px,
+    2.1px 2.1px,
+    1.8px 1.8px,
+    100% 100%,
+    100% 100% !important;
+  background-position:
+    70% 64%,
+    8% 30%,
+    21% 74%,
+    84% 28%,
+    95% 70%,
+    45% 42%,
+    58% 76%,
+    34% 20%,
+    0 0,
+    0 0 !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
+  animation:
+    zhubei-dust-a 5.6s ease-in-out calc(var(--fx-delay, 0s) - 1.9s) infinite,
+    zhubei-dust-b 7.4s ease-in-out calc(var(--fx-delay, 0s) - 4.2s) infinite,
+    zhubei-dust-c 9.3s ease-in-out calc(var(--fx-delay, 0s) - 2.5s) infinite,
+    zhubei-dust-d 11.5s ease-in-out calc(var(--fx-delay, 0s) - 5.3s) infinite,
+    zhubei-dust-e 13.6s ease-in-out calc(var(--fx-delay, 0s) - 7s) infinite,
+    zhubei-sheen-a 9.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite,
+    zhubei-sheen-b 11.4s ease-in-out calc(var(--fx-delay, 0s) - 4.8s) infinite !important;
+}
+
+.zb-glint { display: none !important; }
+:is(
+  html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+) {
+  display: block !important;
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+}
+:is(
+  html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::before,
+:is(
+  html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::after {
+  content: "" !important;
+  position: absolute !important;
+  display: block !important;
+  clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%) !important;
+  opacity: .26 !important;
+  transform-origin: 50% 50% !important;
+  will-change: opacity, transform !important;
+}
+:is(
+  html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::before {
+  width: 7px !important;
+  height: 7px !important;
+  left: 3% !important;
+  top: 18% !important;
+  background: radial-gradient(circle at 50% 50%, #fff 0 18%, #ffd0e6 34%, #ff7fb8 60%, rgba(255, 110, 175, .95) 80%, rgba(255, 110, 175, 0) 100%) !important;
+  filter: drop-shadow(0 0 1.4px rgba(255, 118, 178, .95)) !important;
+  animation: zhubei-star-a 4.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite !important;
+}
+:is(
+  html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::after {
+  width: 5px !important;
+  height: 5px !important;
+  right: 4% !important;
+  top: 62% !important;
+  background: radial-gradient(circle at 50% 50%, #fff 0 18%, #d6e9ff 36%, #7fb6ff 62%, rgba(110, 165, 255, .95) 80%, rgba(110, 165, 255, 0) 100%) !important;
+  filter: drop-shadow(0 0 1.3px rgba(116, 168, 255, .95)) !important;
+  animation: zhubei-star-b 6.8s ease-in-out calc(var(--fx-delay, 0s) - 3.1s) infinite !important;
+}
+@keyframes zhubei-star-a {
+  0%, 100% { opacity: .26; transform: scale(.70) rotate(0deg); }
+  42% { opacity: 1; transform: scale(1.04); }
+  58% { opacity: .40; transform: scale(.86); }
+  76% { opacity: .26; transform: scale(.74); }
+}
+@keyframes zhubei-star-b {
+  0%, 100% { opacity: .24; transform: scale(.70); }
+  48% { opacity: .95; transform: scale(1.06); }
+  66% { opacity: .28; transform: scale(.82); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1780,11 +2042,13 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
     html.zy-never.ta
   )::after { animation: none !important; }
   :is(
-    html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never])::after,
-    html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])::after,
-    html.zy-never.me::after,
-    html.zy-never.ta::after
-  ) { background-image: url("zhiyi-bubbles/light-bubbles/zhubei-glitter-still.png"), radial-gradient(ellipse 34% 64% at 7% 38%, rgba(255, 193, 220, var(--zhubei-g1)) 0, rgba(255, 193, 220, 0) 70%), radial-gradient(ellipse 32% 64% at 93% 62%, rgba(162, 211, 246, var(--zhubei-g2)) 0, rgba(162, 211, 246, 0) 72%) !important; }
+    html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+    html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+  )::before,
+  :is(
+    html[data-zy-casual-me="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+    html[data-zy-casual-ta="zhubei"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+  )::after { animation: none !important; }
   .pearl-beam { animation: none !important; }
   .skin-pick:has(html.zy-never:is(html[data-zy-casual-me="liuying"], html[data-zy-casual-ta="liuying"], html[data-zy-casual-me="zhubei"], html[data-zy-casual-ta="zhubei"])) .skin-pick-text small::after {
     content: "系统已减少动态，当前静态显示。" !important;
@@ -3054,9 +3318,9 @@ html[data-zy-chat-ta="sakura"] [data-card-instance-id="card:home-chat"] [class*=
    样张 3/11 + 2px 边 = 28px 高、左右共 26px，不再比别的款胖一圈。
    减少动态时统一停成静态彩边（见文件末尾的 reduced-motion）。 */
 @property --rainbow-angle {
-  syntax: "<angle>" !important;
-  inherits: false !important;
-  initial-value: 0deg !important;
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 html[data-zy-chat-me="rainbow"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]) {
   --rainbow-angle: 0deg !important;
@@ -4031,7 +4295,7 @@ html[data-zy-chat-ta="jinbo"] [data-card-instance-id="card:home-chat"] [class*="
 /* 星河：不再整条光带平移。四层错落星点，各用自己注册的透明度变量，
    按 2.9 / 3.7 / 4.3 / 5.1s 不同节奏各自闪，相位错开；
    整层不动，只让星点一明一暗。 */
-@property --xinghe-a { syntax: "<number>" !important; inherits: false !important; initial-value: .8 !important; }
+@property --xinghe-a { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --xinghe-b { syntax: "<number>"; inherits: false; initial-value: .75; }
 @property --xinghe-c { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --xinghe-d { syntax: "<number>"; inherits: false; initial-value: .7; }
@@ -4078,7 +4342,7 @@ html.zy-never.ta::after {
 
 /* 金箔：不再整条光带横移。四层细金粉各自有自己的透明度变量，
    错开节奏一颗颗亮起来；它们不动，只在原地闪着微光。 */
-@property --jinbo-a { syntax: "<number>" !important; inherits: false !important; initial-value: .75 !important; }
+@property --jinbo-a { syntax: "<number>"; inherits: false; initial-value: .75; }
 @property --jinbo-b { syntax: "<number>"; inherits: false; initial-value: .7; }
 @property --jinbo-c { syntax: "<number>"; inherits: false; initial-value: .78; }
 @property --jinbo-d { syntax: "<number>"; inherits: false; initial-value: .65; }
@@ -4316,7 +4580,7 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 
 /* 流萤：五只萤火各自注册透明度变量，按不同节奏明灭；
    同一层上让背景位置各自绕小圈慢慢游，不做整层平移光带。 */
-@property --liuying-a { syntax: "<number>" !important; inherits: false !important; initial-value: .8 !important; }
+@property --liuying-a { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --liuying-b { syntax: "<number>"; inherits: false; initial-value: .68; }
 @property --liuying-c { syntax: "<number>"; inherits: false; initial-value: .74; }
 @property --liuying-d { syntax: "<number>"; inherits: false; initial-value: .7; }
@@ -4393,16 +4657,25 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   100% { background-position: 0.0px 3.4px, 4.2px -0.5px, -1.7px -2.9px, -3.8px 0.0px, 2.8px -2.9px; }
 }
 
-/* 珠贝：边沿两团粉/蓝珠光慢慢呼吸；细碎闪粉是一张循环动画 WebP，
-   小星芒和细闪点各自错峰亮起，像珠母贝壳上撒了一层闪粉。
+/* 珠贝（2026-12-19 换新细粉）：一套手摆的 28 颗极细彩点，不再用循环闪粉 WebP。
+   点分五组错峰明灭（5.6 / 7.4 / 9.3 / 11.5 / 13.6s），每条气泡靠 --fx-delay 错相位；
+   左端聚粉紫暖簇、右端聚蓝绿冷簇，中间留稀，奶白 / 浅粉 / 香槟金 / 薄荷 / 浅蓝 / 淡紫逐点混用。
+   另有两枚小四芒星（左上 7px 粉白、右下 5px 蓝白）由 .zb-glint 层画；panel 只按 CSS 约定插空 span，
+   默认隐藏，只有珠贝气泡里的 .zb-glint 才显示。
+   边沿两团粉/蓝珠光保留，但压淡到不抢细粉。
    鼠标放上去时，气泡里挂一枚 .pearl-beam：拿静态细珠光粉图当光源本身，
    再用一条跟着指针左右走的竖列柔边遮罩，只照亮这一竖列里的细粉；
    颜色从竖列上头的粉金过渡到下头的淡青紫，像竖着扫过一道珠光。
    没有中心向外的圆环，也没有整片渐变糊上去。
    珠光层横向铺到气泡两端（左右 inset 0，圆角 112*unit 跟壳端部走）；
    之前左右各缩 68*unit 再裁小圆角，右侧蓝珠光会提前收成一道内圆弧。 */
-@property --zhubei-g1 { syntax: "<number>" !important; inherits: false !important; initial-value: .34 !important; }
-@property --zhubei-g2 { syntax: "<number>"; inherits: false; initial-value: .3; }
+@property --zhubei-p1 { syntax: "<number>"; inherits: false; initial-value: .18; }
+@property --zhubei-p2 { syntax: "<number>"; inherits: false; initial-value: .16; }
+@property --zhubei-p3 { syntax: "<number>"; inherits: false; initial-value: .16; }
+@property --zhubei-p4 { syntax: "<number>"; inherits: false; initial-value: .2; }
+@property --zhubei-p5 { syntax: "<number>"; inherits: false; initial-value: .1; }
+@property --zhubei-g1 { syntax: "<number>"; inherits: false; initial-value: .1; }
+@property --zhubei-g2 { syntax: "<number>"; inherits: false; initial-value: .08; }
 :is(
   html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]),
   html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content
@@ -4435,9 +4708,7 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 }
 :is(
   html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]),
-  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content,
-  html.zy-never.me,
-  html.zy-never.ta
+  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content
 )::after {
   top: calc(14 * var(--water-unit) * 1px) !important;
   right: 0 !important;
@@ -4445,23 +4716,278 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
-  background:
-    url("zhiyi-bubbles/light-bubbles/zhubei-glitter.webp") var(--fx-shift, 0px) 50% / auto 100% repeat-x,
-    radial-gradient(ellipse 34% 64% at 7% 38%, rgba(255, 193, 220, var(--zhubei-g1)) 0, rgba(255, 193, 220, 0) 70%) 0 0 / 100% 100% no-repeat,
-    radial-gradient(ellipse 32% 64% at 93% 62%, rgba(162, 211, 246, var(--zhubei-g2)) 0, rgba(162, 211, 246, 0) 72%) 100% 100% / 100% 100% no-repeat !important;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 186, 222, var(--zhubei-p4)) 0 0.66px, rgba(255, 186, 222, 0) 1.45px),
+    radial-gradient(circle at 50% 50%, rgba(158, 210, 255, var(--zhubei-p4)) 0 0.62px, rgba(158, 210, 255, 0) 1.4px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p4)) 0 0.7px, rgba(255, 252, 246, 0) 1.55px),
+    radial-gradient(circle at 50% 50%, rgba(255, 168, 210, var(--zhubei-p1)) 0 0.5px, rgba(255, 168, 210, 0) 1.1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 206, 224, var(--zhubei-p1)) 0 0.4px, rgba(255, 206, 224, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(226, 180, 240, var(--zhubei-p1)) 0 0.46px, rgba(226, 180, 240, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 178, var(--zhubei-p1)) 0 0.38px, rgba(255, 226, 178, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(150, 200, 255, var(--zhubei-p2)) 0 0.48px, rgba(150, 200, 255, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(164, 226, 255, var(--zhubei-p2)) 0 0.42px, rgba(164, 226, 255, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(172, 186, 255, var(--zhubei-p2)) 0 0.46px, rgba(172, 186, 255, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(178, 240, 214, var(--zhubei-p2)) 0 0.36px, rgba(178, 240, 214, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p3)) 0 0.42px, rgba(255, 252, 246, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 204, 182, var(--zhubei-p3)) 0 0.4px, rgba(255, 204, 182, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 190, var(--zhubei-p3)) 0 0.38px, rgba(255, 238, 190, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(210, 190, 255, var(--zhubei-p3)) 0 0.42px, rgba(210, 190, 255, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 196, 222, var(--zhubei-p3)) 0 0.36px, rgba(255, 196, 222, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(250, 246, 238, var(--zhubei-p5)) 0 0.3px, rgba(250, 246, 238, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.3px, rgba(255, 214, 232, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(200, 228, 255, var(--zhubei-p5)) 0 0.28px, rgba(200, 228, 255, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 210, var(--zhubei-p5)) 0 0.3px, rgba(255, 238, 210, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(228, 214, 255, var(--zhubei-p5)) 0 0.28px, rgba(228, 214, 255, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(206, 240, 246, var(--zhubei-p5)) 0 0.28px, rgba(206, 240, 246, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(250, 246, 238, var(--zhubei-p5)) 0 0.32px, rgba(250, 246, 238, 0) 0.82px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.28px, rgba(255, 214, 232, 0) 0.78px),
+    radial-gradient(circle at 50% 50%, rgba(200, 228, 255, var(--zhubei-p5)) 0 0.3px, rgba(200, 228, 255, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 210, var(--zhubei-p5)) 0 0.28px, rgba(255, 238, 210, 0) 0.78px),
+    radial-gradient(circle at 50% 50%, rgba(228, 214, 255, var(--zhubei-p5)) 0 0.3px, rgba(228, 214, 255, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(206, 240, 246, var(--zhubei-p5)) 0 0.28px, rgba(206, 240, 246, 0) 0.78px),
+    radial-gradient(ellipse 42% 78% at 8% 32%, rgba(255, 211, 234, var(--zhubei-g1)) 0, rgba(255, 211, 234, 0) 72%),
+    radial-gradient(ellipse 40% 78% at 92% 68%, rgba(196, 226, 255, var(--zhubei-g2)) 0, rgba(196, 226, 255, 0) 72%) !important;
+  background-size:
+    3.3px 3.3px,
+    3.2px 3.2px,
+    3.5px 3.5px,
+    2.6px 2.6px,
+    2.3px 2.3px,
+    2.5px 2.5px,
+    2.2px 2.2px,
+    2.5px 2.5px,
+    2.4px 2.4px,
+    2.5px 2.5px,
+    2.2px 2.2px,
+    2.4px 2.4px,
+    2.3px 2.3px,
+    2.2px 2.2px,
+    2.4px 2.4px,
+    2.2px 2.2px,
+    2px 2px,
+    2px 2px,
+    1.9px 1.9px,
+    2px 2px,
+    1.9px 1.9px,
+    1.9px 1.9px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    100% 100%,
+    100% 100% !important;
+  background-position:
+    10% 50%,
+    69% 62%,
+    88% 46%,
+    4% 26%,
+    9% 68%,
+    15% 40%,
+    21% 76%,
+    78% 24%,
+    85% 58%,
+    92% 32%,
+    96% 70%,
+    34% 54%,
+    45% 24%,
+    55% 74%,
+    66% 46%,
+    73% 70%,
+    26% 22%,
+    39% 78%,
+    50% 48%,
+    62% 26%,
+    81% 82%,
+    95% 22%,
+    12% 86%,
+    30% 40%,
+    44% 66%,
+    60% 40%,
+    70% 82%,
+    90% 60%,
+    0 0,
+    0 0 !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
   animation:
-    zhubei-sheen-a 7.2s ease-in-out calc(var(--fx-delay, 0s) - 1.0s) infinite,
-    zhubei-sheen-b 8.6s ease-in-out calc(var(--fx-delay, 0s) - 2.8s) infinite !important;
+    zhubei-dust-a 5.6s ease-in-out calc(var(--fx-delay, 0s) - 1.9s) infinite,
+    zhubei-dust-b 7.4s ease-in-out calc(var(--fx-delay, 0s) - 4.2s) infinite,
+    zhubei-dust-c 9.3s ease-in-out calc(var(--fx-delay, 0s) - 2.5s) infinite,
+    zhubei-dust-d 11.5s ease-in-out calc(var(--fx-delay, 0s) - 5.3s) infinite,
+    zhubei-dust-e 13.6s ease-in-out calc(var(--fx-delay, 0s) - 7s) infinite,
+    zhubei-sheen-a 9.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite,
+    zhubei-sheen-b 11.4s ease-in-out calc(var(--fx-delay, 0s) - 4.8s) infinite !important;
+}
+@keyframes zhubei-dust-a {
+  0%, 100% { --zhubei-p1: .10; }
+  18% { --zhubei-p1: .30; }
+  34% { --zhubei-p1: .82; }
+  50% { --zhubei-p1: .38; }
+  68% { --zhubei-p1: .66; }
+  84% { --zhubei-p1: .24; }
+}
+@keyframes zhubei-dust-b {
+  0%, 100% { --zhubei-p2: .08; }
+  22% { --zhubei-p2: .66; }
+  40% { --zhubei-p2: .22; }
+  57% { --zhubei-p2: .80; }
+  72% { --zhubei-p2: .36; }
+  88% { --zhubei-p2: .16; }
+}
+@keyframes zhubei-dust-c {
+  0%, 100% { --zhubei-p3: .12; }
+  26% { --zhubei-p3: .44; }
+  42% { --zhubei-p3: .78; }
+  60% { --zhubei-p3: .30; }
+  74% { --zhubei-p3: .56; }
+  90% { --zhubei-p3: .18; }
+}
+@keyframes zhubei-dust-d {
+  0%, 100% { --zhubei-p4: .10; }
+  28% { --zhubei-p4: .46; }
+  46% { --zhubei-p4: .94; }
+  62% { --zhubei-p4: .36; }
+  78% { --zhubei-p4: .62; }
+  94% { --zhubei-p4: .20; }
+}
+@keyframes zhubei-dust-e {
+  0%, 100% { --zhubei-p5: .05; }
+  30% { --zhubei-p5: .28; }
+  52% { --zhubei-p5: .46; }
+  74% { --zhubei-p5: .20; }
+  88% { --zhubei-p5: .30; }
 }
 @keyframes zhubei-sheen-a {
-  0%, 100% { --zhubei-g1: .26; }
-  46% { --zhubei-g1: .82; }
-  72% { --zhubei-g1: .62; }
+  0%, 100% { --zhubei-g1: .06; }
+  50% { --zhubei-g1: .26; }
+  74% { --zhubei-g1: .18; }
 }
 @keyframes zhubei-sheen-b {
-  0%, 100% { --zhubei-g2: .22; }
-  54% { --zhubei-g2: .78; }
-  80% { --zhubei-g2: .58; }
+  0%, 100% { --zhubei-g2: .05; }
+  56% { --zhubei-g2: .24; }
+  80% { --zhubei-g2: .16; }
+}
+
+/* 设置页小样张：只有 50×28 左右，不能塞 28 颗；换成 8 颗更疏的小点，底光一样压淡。 */
+html.zy-never.me::after,
+html.zy-never.ta::after {
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
+  border-radius: calc(112 * var(--water-unit) * 1px) !important;
+  mix-blend-mode: normal !important;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(158, 210, 255, var(--zhubei-p4)) 0 0.5px, rgba(158, 210, 255, 0) 1.12px),
+    radial-gradient(circle at 50% 50%, rgba(255, 168, 210, var(--zhubei-p1)) 0 0.42px, rgba(255, 168, 210, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 178, var(--zhubei-p1)) 0 0.32px, rgba(255, 226, 178, 0) 0.82px),
+    radial-gradient(circle at 50% 50%, rgba(150, 200, 255, var(--zhubei-p2)) 0 0.4px, rgba(150, 200, 255, 0) 0.92px),
+    radial-gradient(circle at 50% 50%, rgba(178, 240, 214, var(--zhubei-p2)) 0 0.3px, rgba(178, 240, 214, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p3)) 0 0.36px, rgba(255, 252, 246, 0) 0.86px),
+    radial-gradient(circle at 50% 50%, rgba(210, 190, 255, var(--zhubei-p3)) 0 0.34px, rgba(210, 190, 255, 0) 0.84px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.26px, rgba(255, 214, 232, 0) 0.7px),
+    radial-gradient(ellipse 42% 78% at 8% 32%, rgba(255, 211, 234, var(--zhubei-g1)) 0, rgba(255, 211, 234, 0) 72%),
+    radial-gradient(ellipse 40% 78% at 92% 68%, rgba(196, 226, 255, var(--zhubei-g2)) 0, rgba(196, 226, 255, 0) 72%) !important;
+  background-size:
+    2.6px 2.6px,
+    2.3px 2.3px,
+    2px 2px,
+    2.2px 2.2px,
+    2px 2px,
+    2.1px 2.1px,
+    2.1px 2.1px,
+    1.8px 1.8px,
+    100% 100%,
+    100% 100% !important;
+  background-position:
+    70% 64%,
+    8% 30%,
+    21% 74%,
+    84% 28%,
+    95% 70%,
+    45% 42%,
+    58% 76%,
+    34% 20%,
+    0 0,
+    0 0 !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
+  animation:
+    zhubei-dust-a 5.6s ease-in-out calc(var(--fx-delay, 0s) - 1.9s) infinite,
+    zhubei-dust-b 7.4s ease-in-out calc(var(--fx-delay, 0s) - 4.2s) infinite,
+    zhubei-dust-c 9.3s ease-in-out calc(var(--fx-delay, 0s) - 2.5s) infinite,
+    zhubei-dust-d 11.5s ease-in-out calc(var(--fx-delay, 0s) - 5.3s) infinite,
+    zhubei-dust-e 13.6s ease-in-out calc(var(--fx-delay, 0s) - 7s) infinite,
+    zhubei-sheen-a 9.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite,
+    zhubei-sheen-b 11.4s ease-in-out calc(var(--fx-delay, 0s) - 4.8s) infinite !important;
+}
+
+.zb-glint { display: none !important; }
+:is(
+  html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+) {
+  display: block !important;
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+}
+:is(
+  html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::before,
+:is(
+  html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::after {
+  content: "" !important;
+  position: absolute !important;
+  display: block !important;
+  clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%) !important;
+  opacity: .26 !important;
+  transform-origin: 50% 50% !important;
+  will-change: opacity, transform !important;
+}
+:is(
+  html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::before {
+  width: 7px !important;
+  height: 7px !important;
+  left: 3% !important;
+  top: 18% !important;
+  background: radial-gradient(circle at 50% 50%, #fff 0 18%, #ffd0e6 34%, #ff7fb8 60%, rgba(255, 110, 175, .95) 80%, rgba(255, 110, 175, 0) 100%) !important;
+  filter: drop-shadow(0 0 1.4px rgba(255, 118, 178, .95)) !important;
+  animation: zhubei-star-a 4.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite !important;
+}
+:is(
+  html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::after {
+  width: 5px !important;
+  height: 5px !important;
+  right: 4% !important;
+  top: 62% !important;
+  background: radial-gradient(circle at 50% 50%, #fff 0 18%, #d6e9ff 36%, #7fb6ff 62%, rgba(110, 165, 255, .95) 80%, rgba(110, 165, 255, 0) 100%) !important;
+  filter: drop-shadow(0 0 1.3px rgba(116, 168, 255, .95)) !important;
+  animation: zhubei-star-b 6.8s ease-in-out calc(var(--fx-delay, 0s) - 3.1s) infinite !important;
+}
+@keyframes zhubei-star-a {
+  0%, 100% { opacity: .26; transform: scale(.70) rotate(0deg); }
+  42% { opacity: 1; transform: scale(1.04); }
+  58% { opacity: .40; transform: scale(.86); }
+  76% { opacity: .26; transform: scale(.74); }
+}
+@keyframes zhubei-star-b {
+  0%, 100% { opacity: .24; transform: scale(.70); }
+  48% { opacity: .95; transform: scale(1.06); }
+  66% { opacity: .28; transform: scale(.82); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4476,11 +5002,13 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
     html.zy-never.ta
   )::after { animation: none !important; }
   :is(
-    html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never])::after,
-    html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content::after,
-    html.zy-never.me::after,
-    html.zy-never.ta::after
-  ) { background-image: url("zhiyi-bubbles/light-bubbles/zhubei-glitter-still.png"), radial-gradient(ellipse 34% 64% at 7% 38%, rgba(255, 193, 220, var(--zhubei-g1)) 0, rgba(255, 193, 220, 0) 70%), radial-gradient(ellipse 32% 64% at 93% 62%, rgba(162, 211, 246, var(--zhubei-g2)) 0, rgba(162, 211, 246, 0) 72%) !important; }
+    html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+    html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+  )::before,
+  :is(
+    html[data-zy-chat-me="zhubei"] [data-card-instance-id="card:home-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+    html[data-zy-chat-ta="zhubei"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+  )::after { animation: none !important; }
   .pearl-beam { animation: none !important; }
   .skin-pick:has(html.zy-never:is(html[data-zy-chat-me="liuying"], html[data-zy-chat-ta="liuying"], html[data-zy-chat-me="zhubei"], html[data-zy-chat-ta="zhubei"])) .skin-pick-text small::after {
     content: "系统已减少动态，当前静态显示。" !important;
@@ -5750,9 +6278,9 @@ html[data-zy-code-ta="sakura"] [data-card-instance-id="card:code-chat"] [class*=
    样张 3/11 + 2px 边 = 28px 高、左右共 26px，不再比别的款胖一圈。
    减少动态时统一停成静态彩边（见文件末尾的 reduced-motion）。 */
 @property --rainbow-angle {
-  syntax: "<angle>" !important;
-  inherits: false !important;
-  initial-value: 0deg !important;
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
 html[data-zy-code-me="rainbow"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]) {
   --rainbow-angle: 0deg !important;
@@ -6727,7 +7255,7 @@ html[data-zy-code-ta="jinbo"] [data-card-instance-id="card:code-chat"] [class*="
 /* 星河：不再整条光带平移。四层错落星点，各用自己注册的透明度变量，
    按 2.9 / 3.7 / 4.3 / 5.1s 不同节奏各自闪，相位错开；
    整层不动，只让星点一明一暗。 */
-@property --xinghe-a { syntax: "<number>" !important; inherits: false !important; initial-value: .8 !important; }
+@property --xinghe-a { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --xinghe-b { syntax: "<number>"; inherits: false; initial-value: .75; }
 @property --xinghe-c { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --xinghe-d { syntax: "<number>"; inherits: false; initial-value: .7; }
@@ -6774,7 +7302,7 @@ html.zy-never.ta::after {
 
 /* 金箔：不再整条光带横移。四层细金粉各自有自己的透明度变量，
    错开节奏一颗颗亮起来；它们不动，只在原地闪着微光。 */
-@property --jinbo-a { syntax: "<number>" !important; inherits: false !important; initial-value: .75 !important; }
+@property --jinbo-a { syntax: "<number>"; inherits: false; initial-value: .75; }
 @property --jinbo-b { syntax: "<number>"; inherits: false; initial-value: .7; }
 @property --jinbo-c { syntax: "<number>"; inherits: false; initial-value: .78; }
 @property --jinbo-d { syntax: "<number>"; inherits: false; initial-value: .65; }
@@ -7012,7 +7540,7 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 
 /* 流萤：五只萤火各自注册透明度变量，按不同节奏明灭；
    同一层上让背景位置各自绕小圈慢慢游，不做整层平移光带。 */
-@property --liuying-a { syntax: "<number>" !important; inherits: false !important; initial-value: .8 !important; }
+@property --liuying-a { syntax: "<number>"; inherits: false; initial-value: .8; }
 @property --liuying-b { syntax: "<number>"; inherits: false; initial-value: .68; }
 @property --liuying-c { syntax: "<number>"; inherits: false; initial-value: .74; }
 @property --liuying-d { syntax: "<number>"; inherits: false; initial-value: .7; }
@@ -7089,16 +7617,25 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   100% { background-position: 0.0px 3.4px, 4.2px -0.5px, -1.7px -2.9px, -3.8px 0.0px, 2.8px -2.9px; }
 }
 
-/* 珠贝：边沿两团粉/蓝珠光慢慢呼吸；细碎闪粉是一张循环动画 WebP，
-   小星芒和细闪点各自错峰亮起，像珠母贝壳上撒了一层闪粉。
+/* 珠贝（2026-12-19 换新细粉）：一套手摆的 28 颗极细彩点，不再用循环闪粉 WebP。
+   点分五组错峰明灭（5.6 / 7.4 / 9.3 / 11.5 / 13.6s），每条气泡靠 --fx-delay 错相位；
+   左端聚粉紫暖簇、右端聚蓝绿冷簇，中间留稀，奶白 / 浅粉 / 香槟金 / 薄荷 / 浅蓝 / 淡紫逐点混用。
+   另有两枚小四芒星（左上 7px 粉白、右下 5px 蓝白）由 .zb-glint 层画；panel 只按 CSS 约定插空 span，
+   默认隐藏，只有珠贝气泡里的 .zb-glint 才显示。
+   边沿两团粉/蓝珠光保留，但压淡到不抢细粉。
    鼠标放上去时，气泡里挂一枚 .pearl-beam：拿静态细珠光粉图当光源本身，
    再用一条跟着指针左右走的竖列柔边遮罩，只照亮这一竖列里的细粉；
    颜色从竖列上头的粉金过渡到下头的淡青紫，像竖着扫过一道珠光。
    没有中心向外的圆环，也没有整片渐变糊上去。
    珠光层横向铺到气泡两端（左右 inset 0，圆角 112*unit 跟壳端部走）；
    之前左右各缩 68*unit 再裁小圆角，右侧蓝珠光会提前收成一道内圆弧。 */
-@property --zhubei-g1 { syntax: "<number>" !important; inherits: false !important; initial-value: .34 !important; }
-@property --zhubei-g2 { syntax: "<number>"; inherits: false; initial-value: .3; }
+@property --zhubei-p1 { syntax: "<number>"; inherits: false; initial-value: .18; }
+@property --zhubei-p2 { syntax: "<number>"; inherits: false; initial-value: .16; }
+@property --zhubei-p3 { syntax: "<number>"; inherits: false; initial-value: .16; }
+@property --zhubei-p4 { syntax: "<number>"; inherits: false; initial-value: .2; }
+@property --zhubei-p5 { syntax: "<number>"; inherits: false; initial-value: .1; }
+@property --zhubei-g1 { syntax: "<number>"; inherits: false; initial-value: .1; }
+@property --zhubei-g2 { syntax: "<number>"; inherits: false; initial-value: .08; }
 :is(
   html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]),
   html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content
@@ -7131,9 +7668,7 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 }
 :is(
   html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]),
-  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content,
-  html.zy-never.me,
-  html.zy-never.ta
+  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content
 )::after {
   top: calc(14 * var(--water-unit) * 1px) !important;
   right: 0 !important;
@@ -7141,23 +7676,278 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
-  background:
-    url("zhiyi-bubbles/light-bubbles/zhubei-glitter.webp") var(--fx-shift, 0px) 50% / auto 100% repeat-x,
-    radial-gradient(ellipse 34% 64% at 7% 38%, rgba(255, 193, 220, var(--zhubei-g1)) 0, rgba(255, 193, 220, 0) 70%) 0 0 / 100% 100% no-repeat,
-    radial-gradient(ellipse 32% 64% at 93% 62%, rgba(162, 211, 246, var(--zhubei-g2)) 0, rgba(162, 211, 246, 0) 72%) 100% 100% / 100% 100% no-repeat !important;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 186, 222, var(--zhubei-p4)) 0 0.66px, rgba(255, 186, 222, 0) 1.45px),
+    radial-gradient(circle at 50% 50%, rgba(158, 210, 255, var(--zhubei-p4)) 0 0.62px, rgba(158, 210, 255, 0) 1.4px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p4)) 0 0.7px, rgba(255, 252, 246, 0) 1.55px),
+    radial-gradient(circle at 50% 50%, rgba(255, 168, 210, var(--zhubei-p1)) 0 0.5px, rgba(255, 168, 210, 0) 1.1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 206, 224, var(--zhubei-p1)) 0 0.4px, rgba(255, 206, 224, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(226, 180, 240, var(--zhubei-p1)) 0 0.46px, rgba(226, 180, 240, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 178, var(--zhubei-p1)) 0 0.38px, rgba(255, 226, 178, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(150, 200, 255, var(--zhubei-p2)) 0 0.48px, rgba(150, 200, 255, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(164, 226, 255, var(--zhubei-p2)) 0 0.42px, rgba(164, 226, 255, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(172, 186, 255, var(--zhubei-p2)) 0 0.46px, rgba(172, 186, 255, 0) 1.05px),
+    radial-gradient(circle at 50% 50%, rgba(178, 240, 214, var(--zhubei-p2)) 0 0.36px, rgba(178, 240, 214, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p3)) 0 0.42px, rgba(255, 252, 246, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 204, 182, var(--zhubei-p3)) 0 0.4px, rgba(255, 204, 182, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 190, var(--zhubei-p3)) 0 0.38px, rgba(255, 238, 190, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(210, 190, 255, var(--zhubei-p3)) 0 0.42px, rgba(210, 190, 255, 0) 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 196, 222, var(--zhubei-p3)) 0 0.36px, rgba(255, 196, 222, 0) 0.9px),
+    radial-gradient(circle at 50% 50%, rgba(250, 246, 238, var(--zhubei-p5)) 0 0.3px, rgba(250, 246, 238, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.3px, rgba(255, 214, 232, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(200, 228, 255, var(--zhubei-p5)) 0 0.28px, rgba(200, 228, 255, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 210, var(--zhubei-p5)) 0 0.3px, rgba(255, 238, 210, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(228, 214, 255, var(--zhubei-p5)) 0 0.28px, rgba(228, 214, 255, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(206, 240, 246, var(--zhubei-p5)) 0 0.28px, rgba(206, 240, 246, 0) 0.75px),
+    radial-gradient(circle at 50% 50%, rgba(250, 246, 238, var(--zhubei-p5)) 0 0.32px, rgba(250, 246, 238, 0) 0.82px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.28px, rgba(255, 214, 232, 0) 0.78px),
+    radial-gradient(circle at 50% 50%, rgba(200, 228, 255, var(--zhubei-p5)) 0 0.3px, rgba(200, 228, 255, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 238, 210, var(--zhubei-p5)) 0 0.28px, rgba(255, 238, 210, 0) 0.78px),
+    radial-gradient(circle at 50% 50%, rgba(228, 214, 255, var(--zhubei-p5)) 0 0.3px, rgba(228, 214, 255, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(206, 240, 246, var(--zhubei-p5)) 0 0.28px, rgba(206, 240, 246, 0) 0.78px),
+    radial-gradient(ellipse 42% 78% at 8% 32%, rgba(255, 211, 234, var(--zhubei-g1)) 0, rgba(255, 211, 234, 0) 72%),
+    radial-gradient(ellipse 40% 78% at 92% 68%, rgba(196, 226, 255, var(--zhubei-g2)) 0, rgba(196, 226, 255, 0) 72%) !important;
+  background-size:
+    3.3px 3.3px,
+    3.2px 3.2px,
+    3.5px 3.5px,
+    2.6px 2.6px,
+    2.3px 2.3px,
+    2.5px 2.5px,
+    2.2px 2.2px,
+    2.5px 2.5px,
+    2.4px 2.4px,
+    2.5px 2.5px,
+    2.2px 2.2px,
+    2.4px 2.4px,
+    2.3px 2.3px,
+    2.2px 2.2px,
+    2.4px 2.4px,
+    2.2px 2.2px,
+    2px 2px,
+    2px 2px,
+    1.9px 1.9px,
+    2px 2px,
+    1.9px 1.9px,
+    1.9px 1.9px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    2px 2px,
+    100% 100%,
+    100% 100% !important;
+  background-position:
+    10% 50%,
+    69% 62%,
+    88% 46%,
+    4% 26%,
+    9% 68%,
+    15% 40%,
+    21% 76%,
+    78% 24%,
+    85% 58%,
+    92% 32%,
+    96% 70%,
+    34% 54%,
+    45% 24%,
+    55% 74%,
+    66% 46%,
+    73% 70%,
+    26% 22%,
+    39% 78%,
+    50% 48%,
+    62% 26%,
+    81% 82%,
+    95% 22%,
+    12% 86%,
+    30% 40%,
+    44% 66%,
+    60% 40%,
+    70% 82%,
+    90% 60%,
+    0 0,
+    0 0 !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
   animation:
-    zhubei-sheen-a 7.2s ease-in-out calc(var(--fx-delay, 0s) - 1.0s) infinite,
-    zhubei-sheen-b 8.6s ease-in-out calc(var(--fx-delay, 0s) - 2.8s) infinite !important;
+    zhubei-dust-a 5.6s ease-in-out calc(var(--fx-delay, 0s) - 1.9s) infinite,
+    zhubei-dust-b 7.4s ease-in-out calc(var(--fx-delay, 0s) - 4.2s) infinite,
+    zhubei-dust-c 9.3s ease-in-out calc(var(--fx-delay, 0s) - 2.5s) infinite,
+    zhubei-dust-d 11.5s ease-in-out calc(var(--fx-delay, 0s) - 5.3s) infinite,
+    zhubei-dust-e 13.6s ease-in-out calc(var(--fx-delay, 0s) - 7s) infinite,
+    zhubei-sheen-a 9.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite,
+    zhubei-sheen-b 11.4s ease-in-out calc(var(--fx-delay, 0s) - 4.8s) infinite !important;
+}
+@keyframes zhubei-dust-a {
+  0%, 100% { --zhubei-p1: .10; }
+  18% { --zhubei-p1: .30; }
+  34% { --zhubei-p1: .82; }
+  50% { --zhubei-p1: .38; }
+  68% { --zhubei-p1: .66; }
+  84% { --zhubei-p1: .24; }
+}
+@keyframes zhubei-dust-b {
+  0%, 100% { --zhubei-p2: .08; }
+  22% { --zhubei-p2: .66; }
+  40% { --zhubei-p2: .22; }
+  57% { --zhubei-p2: .80; }
+  72% { --zhubei-p2: .36; }
+  88% { --zhubei-p2: .16; }
+}
+@keyframes zhubei-dust-c {
+  0%, 100% { --zhubei-p3: .12; }
+  26% { --zhubei-p3: .44; }
+  42% { --zhubei-p3: .78; }
+  60% { --zhubei-p3: .30; }
+  74% { --zhubei-p3: .56; }
+  90% { --zhubei-p3: .18; }
+}
+@keyframes zhubei-dust-d {
+  0%, 100% { --zhubei-p4: .10; }
+  28% { --zhubei-p4: .46; }
+  46% { --zhubei-p4: .94; }
+  62% { --zhubei-p4: .36; }
+  78% { --zhubei-p4: .62; }
+  94% { --zhubei-p4: .20; }
+}
+@keyframes zhubei-dust-e {
+  0%, 100% { --zhubei-p5: .05; }
+  30% { --zhubei-p5: .28; }
+  52% { --zhubei-p5: .46; }
+  74% { --zhubei-p5: .20; }
+  88% { --zhubei-p5: .30; }
 }
 @keyframes zhubei-sheen-a {
-  0%, 100% { --zhubei-g1: .26; }
-  46% { --zhubei-g1: .82; }
-  72% { --zhubei-g1: .62; }
+  0%, 100% { --zhubei-g1: .06; }
+  50% { --zhubei-g1: .26; }
+  74% { --zhubei-g1: .18; }
 }
 @keyframes zhubei-sheen-b {
-  0%, 100% { --zhubei-g2: .22; }
-  54% { --zhubei-g2: .78; }
-  80% { --zhubei-g2: .58; }
+  0%, 100% { --zhubei-g2: .05; }
+  56% { --zhubei-g2: .24; }
+  80% { --zhubei-g2: .16; }
+}
+
+/* 设置页小样张：只有 50×28 左右，不能塞 28 颗；换成 8 颗更疏的小点，底光一样压淡。 */
+html.zy-never.me::after,
+html.zy-never.ta::after {
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
+  border-radius: calc(112 * var(--water-unit) * 1px) !important;
+  mix-blend-mode: normal !important;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(158, 210, 255, var(--zhubei-p4)) 0 0.5px, rgba(158, 210, 255, 0) 1.12px),
+    radial-gradient(circle at 50% 50%, rgba(255, 168, 210, var(--zhubei-p1)) 0 0.42px, rgba(255, 168, 210, 0) 0.95px),
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 178, var(--zhubei-p1)) 0 0.32px, rgba(255, 226, 178, 0) 0.82px),
+    radial-gradient(circle at 50% 50%, rgba(150, 200, 255, var(--zhubei-p2)) 0 0.4px, rgba(150, 200, 255, 0) 0.92px),
+    radial-gradient(circle at 50% 50%, rgba(178, 240, 214, var(--zhubei-p2)) 0 0.3px, rgba(178, 240, 214, 0) 0.8px),
+    radial-gradient(circle at 50% 50%, rgba(255, 252, 246, var(--zhubei-p3)) 0 0.36px, rgba(255, 252, 246, 0) 0.86px),
+    radial-gradient(circle at 50% 50%, rgba(210, 190, 255, var(--zhubei-p3)) 0 0.34px, rgba(210, 190, 255, 0) 0.84px),
+    radial-gradient(circle at 50% 50%, rgba(255, 214, 232, var(--zhubei-p5)) 0 0.26px, rgba(255, 214, 232, 0) 0.7px),
+    radial-gradient(ellipse 42% 78% at 8% 32%, rgba(255, 211, 234, var(--zhubei-g1)) 0, rgba(255, 211, 234, 0) 72%),
+    radial-gradient(ellipse 40% 78% at 92% 68%, rgba(196, 226, 255, var(--zhubei-g2)) 0, rgba(196, 226, 255, 0) 72%) !important;
+  background-size:
+    2.6px 2.6px,
+    2.3px 2.3px,
+    2px 2px,
+    2.2px 2.2px,
+    2px 2px,
+    2.1px 2.1px,
+    2.1px 2.1px,
+    1.8px 1.8px,
+    100% 100%,
+    100% 100% !important;
+  background-position:
+    70% 64%,
+    8% 30%,
+    21% 74%,
+    84% 28%,
+    95% 70%,
+    45% 42%,
+    58% 76%,
+    34% 20%,
+    0 0,
+    0 0 !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
+  animation:
+    zhubei-dust-a 5.6s ease-in-out calc(var(--fx-delay, 0s) - 1.9s) infinite,
+    zhubei-dust-b 7.4s ease-in-out calc(var(--fx-delay, 0s) - 4.2s) infinite,
+    zhubei-dust-c 9.3s ease-in-out calc(var(--fx-delay, 0s) - 2.5s) infinite,
+    zhubei-dust-d 11.5s ease-in-out calc(var(--fx-delay, 0s) - 5.3s) infinite,
+    zhubei-dust-e 13.6s ease-in-out calc(var(--fx-delay, 0s) - 7s) infinite,
+    zhubei-sheen-a 9.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite,
+    zhubei-sheen-b 11.4s ease-in-out calc(var(--fx-delay, 0s) - 4.8s) infinite !important;
+}
+
+.zb-glint { display: none !important; }
+:is(
+  html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+) {
+  display: block !important;
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+}
+:is(
+  html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::before,
+:is(
+  html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::after {
+  content: "" !important;
+  position: absolute !important;
+  display: block !important;
+  clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%) !important;
+  opacity: .26 !important;
+  transform-origin: 50% 50% !important;
+  will-change: opacity, transform !important;
+}
+:is(
+  html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::before {
+  width: 7px !important;
+  height: 7px !important;
+  left: 3% !important;
+  top: 18% !important;
+  background: radial-gradient(circle at 50% 50%, #fff 0 18%, #ffd0e6 34%, #ff7fb8 60%, rgba(255, 110, 175, .95) 80%, rgba(255, 110, 175, 0) 100%) !important;
+  filter: drop-shadow(0 0 1.4px rgba(255, 118, 178, .95)) !important;
+  animation: zhubei-star-a 4.6s ease-in-out calc(var(--fx-delay, 0s) - 1.4s) infinite !important;
+}
+:is(
+  html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+  html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+)::after {
+  width: 5px !important;
+  height: 5px !important;
+  right: 4% !important;
+  top: 62% !important;
+  background: radial-gradient(circle at 50% 50%, #fff 0 18%, #d6e9ff 36%, #7fb6ff 62%, rgba(110, 165, 255, .95) 80%, rgba(110, 165, 255, 0) 100%) !important;
+  filter: drop-shadow(0 0 1.3px rgba(116, 168, 255, .95)) !important;
+  animation: zhubei-star-b 6.8s ease-in-out calc(var(--fx-delay, 0s) - 3.1s) infinite !important;
+}
+@keyframes zhubei-star-a {
+  0%, 100% { opacity: .26; transform: scale(.70) rotate(0deg); }
+  42% { opacity: 1; transform: scale(1.04); }
+  58% { opacity: .40; transform: scale(.86); }
+  76% { opacity: .26; transform: scale(.74); }
+}
+@keyframes zhubei-star-b {
+  0%, 100% { opacity: .24; transform: scale(.70); }
+  48% { opacity: .95; transform: scale(1.06); }
+  66% { opacity: .28; transform: scale(.82); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -7172,11 +7962,13 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
     html.zy-never.ta
   )::after { animation: none !important; }
   :is(
-    html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never])::after,
-    html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content::after,
-    html.zy-never.me::after,
-    html.zy-never.ta::after
-  ) { background-image: url("zhiyi-bubbles/light-bubbles/zhubei-glitter-still.png"), radial-gradient(ellipse 34% 64% at 7% 38%, rgba(255, 193, 220, var(--zhubei-g1)) 0, rgba(255, 193, 220, 0) 70%), radial-gradient(ellipse 32% 64% at 93% 62%, rgba(162, 211, 246, var(--zhubei-g2)) 0, rgba(162, 211, 246, 0) 72%) !important; }
+    html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+    html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+  )::before,
+  :is(
+    html[data-zy-code-me="zhubei"] [data-card-instance-id="card:code-chat"] [data-user-bubble]:not([data-zy-host-never]):not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint,
+    html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content:not(.voice-bubble, .voice-transcript, .recalled-bubble) .zb-glint
+  )::after { animation: none !important; }
   .pearl-beam { animation: none !important; }
   .skin-pick:has(html.zy-never:is(html[data-zy-code-me="liuying"], html[data-zy-code-ta="liuying"], html[data-zy-code-me="zhubei"], html[data-zy-code-ta="zhubei"])) .skin-pick-text small::after {
     content: "系统已减少动态，当前静态显示。" !important;
