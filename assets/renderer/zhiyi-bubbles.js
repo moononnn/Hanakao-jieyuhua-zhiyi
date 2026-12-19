@@ -73,12 +73,26 @@
   var FOOD = [['coffee', '咖啡'], ['tea', '茶'], ['lollipop', '棒棒糖'], ['boba', '奶茶'], ['cookie', '饼干'], ['cake', '蛋糕'], ['strawberry', '草莓'], ['chocolate', '巧克力']];
   var MOODS = [['happy', '开心'], ['love', '喜欢'], ['starry', '星星眼'], ['moved', '感动'], ['drool', '馋'], ['cuddle', '贴贴'], ['shy', '害羞'], ['proud', '得意'], ['giggle', '偷笑'], ['eyeroll', '翻白眼'], ['pout', '撇嘴'], ['speechless', '无语'], ['cracked', '裂开'], ['grumpy', '气鼓鼓'], ['sweat', '冒汗'], ['scared', '害怕'], ['guilty', '心虚'], ['confused', '疑惑']];
 
+  var FOOD_EMOJI = { coffee: '☕', tea: '🍵', lollipop: '🍭', boba: '🧋', cookie: '🍪', cake: '🍰', strawberry: '🍓', chocolate: '🍫' };
+  var MOOD_EMOJI = { happy: '😄', love: '🥰', starry: '🤩', moved: '🥹', drool: '🤤', cuddle: '🫂', shy: '😳', proud: '😎', giggle: '🤭', eyeroll: '🙄', pout: '😗', speechless: '😶', cracked: '🤯', grumpy: '😤', sweat: '😅', scared: '😨', guilty: '😬', confused: '🤔' };
+  function slugOfEmoji(emoji) {
+    var e = String(emoji || '');
+    for (var k in FOOD_EMOJI) if (FOOD_EMOJI[k] === e) return { dir: 'food', slug: k };
+    for (var m in MOOD_EMOJI) if (MOOD_EMOJI[m] === e) return { dir: REACTION_THEME === 'oc' ? 'oc' : 'teacup', slug: m };
+    return null;
+  }
   function reactionUrl(token) {
     var p = String(token || '').split(':');
     if (p.length !== 3 || p[0] !== 'zy') return '';
     var dir = p[1] === 'f' ? 'food' : p[1] === 't' ? 'teacup' : p[1] === 'o' ? 'oc' : '';
     if (!dir || !/^[a-z]+$/.test(p[2])) return '';
     return REACTION_BASE + dir + '/' + p[2] + '.png';
+  }
+  function reactionUrlForStored(v) {
+    var tokenUrl = reactionUrl(v);
+    if (tokenUrl) return tokenUrl;
+    var hit = slugOfEmoji(v);
+    return hit ? REACTION_BASE + hit.dir + '/' + hit.slug + '.png' : '';
   }
 
   function buildReactionRows(e, setEmoji) {
@@ -89,7 +103,8 @@
         label: label, mode: 'single', selectedId: curId || undefined,
         options: items.map(function (it) {
           var token = 'zy:' + prefix + ':' + it[0];
-          return { id: token, label: it[1], visual: token, action: function () { setEmoji(token); } };
+          var code = prefix === 'f' ? FOOD_EMOJI[it[0]] : MOOD_EMOJI[it[0]];
+          return { id: code, label: it[1], visual: token, action: function () { setEmoji(code); } };
         })
       } };
     }
@@ -212,20 +227,27 @@
         if (sel) o.setAttribute('data-zy-selected', '1'); else o.removeAttribute('data-zy-selected');
       }
     } catch (e) { /* ignore */ }
-    // 消息下面的回应徽章 → 图
+    // 消息下面的回应徽章 → 图（按存下来的 emoji 映射，切主题时跟着换）
     var badges = document.querySelectorAll('[data-reaction-badge]');
     for (var j = 0; j < badges.length; j++) {
       var b = badges[j];
-      if (b.getAttribute('data-zy-rx') === '1') continue;
-      var bt = (b.textContent || '').trim();
-      var burl = reactionUrl(bt);
-      if (!burl) continue;
-      b.setAttribute('data-zy-rx', '1');
-      b.innerHTML = '';
-      var bi = document.createElement('img');
-      bi.src = burl; bi.alt = b.getAttribute('aria-label') || bt; bi.draggable = false;
-      bi.style.width = '1.6em'; bi.style.height = '1.6em'; bi.style.objectFit = 'contain'; bi.style.display = 'block';
-      b.appendChild(bi);
+      var bt = b.getAttribute('data-zy-emoji');
+      if (!bt) {
+        var raw = (b.textContent || '').trim();
+        if (!slugOfEmoji(raw)) continue;
+        bt = raw;
+        b.setAttribute('data-zy-rx', '1');
+        b.setAttribute('data-zy-emoji', bt);
+        b.innerHTML = '';
+        var bi = document.createElement('img');
+        bi.src = reactionUrlForStored(bt); bi.alt = b.getAttribute('aria-label') || bt; bi.draggable = false;
+        bi.style.width = '1.6em'; bi.style.height = '1.6em'; bi.style.objectFit = 'contain'; bi.style.display = 'block';
+        b.appendChild(bi);
+      } else {
+        var im = b.querySelector('img');
+        var want = reactionUrlForStored(bt);
+        if (im && want && im.getAttribute('src') !== want) im.src = want;
+      }
     }
   }
 
