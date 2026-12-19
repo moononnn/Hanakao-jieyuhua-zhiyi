@@ -2683,7 +2683,7 @@
   box-shadow: none;
 }
 
-/* 光效样张：保持茶话会原本的扁平小胶囊比例，只把文字竖向/水平居中，宽度统一 100px、高 30px，左右不挤。 */
+/* 光效样张：保持茶话会原本的扁平小胶囊比例，只把文字竖向/水平居中，宽 78px、高 30px：比彩虹糖宽一点，文字左右不挤也不拉长。 */
 .skin-sample-bubble[data-me-skin="liuli"].me,
 .skin-sample-bubble[data-ta-skin="liuli"].ta,
 .skin-sample-bubble[data-me-skin="zheguang"].me,
@@ -2704,7 +2704,7 @@
   align-items: center;
   text-align: center;
   box-sizing: border-box;
-  width: 100px;
+  width: 78px;
   min-height: 30px;
-  padding: 0 12px;
+  padding: 0 10px;
 }
