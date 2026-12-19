@@ -2683,7 +2683,7 @@
   box-shadow: none;
 }
 
-/* 文字竖向居中：光效壳样张同聊天里一样居中，伪元素不往下溢。 */
+/* 光效样张：保持茶话会原本的扁平小胶囊比例，只把文字竖向/水平居中，左右给足呼吸空间。 */
 .skin-sample-bubble[data-me-skin="liuli"].me,
 .skin-sample-bubble[data-ta-skin="liuli"].ta,
 .skin-sample-bubble[data-me-skin="zheguang"].me,
@@ -2701,45 +2701,9 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 48px;
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-.skin-sample-bubble[data-me-skin="liuli"].me::before,
-.skin-sample-bubble[data-ta-skin="liuli"].ta::before,
-.skin-sample-bubble[data-me-skin="zheguang"].me::before,
-.skin-sample-bubble[data-ta-skin="zheguang"].ta::before,
-.skin-sample-bubble[data-me-skin="xinghe"].me::before,
-.skin-sample-bubble[data-ta-skin="xinghe"].ta::before,
-.skin-sample-bubble[data-me-skin="jinbo"].me::before,
-.skin-sample-bubble[data-ta-skin="jinbo"].ta::before,
-.skin-sample-bubble[data-me-skin="jiguang"].me::before,
-.skin-sample-bubble[data-ta-skin="jiguang"].ta::before,
-.skin-sample-bubble[data-me-skin="liuying"].me::before,
-.skin-sample-bubble[data-ta-skin="liuying"].ta::before,
-.skin-sample-bubble[data-me-skin="zhubei"].me::before,
-.skin-sample-bubble[data-ta-skin="zhubei"].ta::before {
-  box-sizing: border-box;
-}
-
-/* 样张光效额外加宽：两个字「来啦」在 48px 高的壳里太方，拉成小胶囊并水平居中。 */
-.skin-sample-bubble[data-me-skin="liuli"].me,
-.skin-sample-bubble[data-ta-skin="liuli"].ta,
-.skin-sample-bubble[data-me-skin="zheguang"].me,
-.skin-sample-bubble[data-ta-skin="zheguang"].ta,
-.skin-sample-bubble[data-me-skin="xinghe"].me,
-.skin-sample-bubble[data-ta-skin="xinghe"].ta,
-.skin-sample-bubble[data-me-skin="jinbo"].me,
-.skin-sample-bubble[data-ta-skin="jinbo"].ta,
-.skin-sample-bubble[data-me-skin="jiguang"].me,
-.skin-sample-bubble[data-ta-skin="jiguang"].ta,
-.skin-sample-bubble[data-me-skin="liuying"].me,
-.skin-sample-bubble[data-ta-skin="liuying"].ta,
-.skin-sample-bubble[data-me-skin="zhubei"].me,
-.skin-sample-bubble[data-ta-skin="zhubei"].ta {
-  min-width: 104px;
   align-items: center;
   text-align: center;
-  padding-left: 16px;
-  padding-right: 16px;
+  min-width: 88px;
+  min-height: 30px;
+  padding: 0 18px;
 }
