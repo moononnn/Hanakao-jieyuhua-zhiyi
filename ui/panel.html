@@ -415,6 +415,23 @@
             <p class="skin-detail" aria-live="polite"><b></b><span></span></p>
             <p id="bubble-status" class="ball-status" role="status" aria-live="polite"></p>
           </section>
+
+          <section class="settings-section" aria-labelledby="reaction-pick-title">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">贴</span>
+              <div>
+                <p class="eyebrow">闲聊</p>
+                <h2 id="reaction-pick-title">右键贴表情的回应</h2>
+              </div>
+            </div>
+            <p class="bubble-intro">闲聊页右键消息时那排回应，可以换成茶话会那套图（投喂 8 / 茶杯 18 / 小圆子 18）。</p>
+            <div class="segmented" id="reaction-mode" role="group" aria-label="右键回应方式">
+              <button type="button" data-reaction-mode="off" aria-pressed="true">不改</button>
+              <button type="button" data-reaction-mode="replace" aria-pressed="false">换成茶话会那排</button>
+              <button type="button" data-reaction-mode="both" aria-pressed="false">保留 emoji 再加一组</button>
+            </div>
+            <p id="reaction-status" class="ball-status" role="status" aria-live="polite"></p>
+          </section>
         </section>
 
         <!-- 快捷面板：输入框上方那块板子留哪几页、谁排第一栏 -->

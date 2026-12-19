@@ -13,6 +13,9 @@ if (view) {
   const subTabsEl = view.querySelector('.skin-subtabs');
   const gridEl = view.querySelector('.skin-grid');
   const detailEl = view.querySelector('.skin-detail');
+  const reactionButtons = [...view.querySelectorAll('[data-reaction-mode]')];
+  const reactionStatus = view.querySelector('#reaction-status');
+  let reactionMode = 'off';
 
   let skins = [];
   let groups = [];
@@ -185,6 +188,33 @@ if (view) {
     }
   }
 
+  function paintReaction() {
+    for (const btn of reactionButtons) btn.setAttribute('aria-pressed', String(btn.dataset.reactionMode === reactionMode));
+  }
+  async function saveReaction(mode) {
+    if (mode === reactionMode) return;
+    reactionMode = mode;
+    paintReaction();
+    if (reactionStatus) reactionStatus.textContent = '正在保存…';
+    try {
+      const response = await hana.api.fetch('/reaction-mode', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload || payload.ok !== true) throw new Error('没保存上');
+      reactionMode = payload.reactionMode || mode;
+      paintReaction();
+      if (reactionStatus) reactionStatus.textContent = reactionMode === 'off' ? '已改回原样，窗口里几秒内生效。' : '已保存，闲聊里几秒内生效。';
+    } catch {
+      if (reactionStatus) reactionStatus.textContent = '没保存上，再点一次试试。';
+    }
+  }
+  for (const btn of reactionButtons) {
+    btn.addEventListener('click', () => void saveReaction(btn.dataset.reactionMode || 'off'));
+  }
+
   async function load(silent) {
     if (!silent) setStatus('正在读取…');
     try {
@@ -196,6 +226,8 @@ if (view) {
         ? data.groups
         : [...new Set(skins.map((skin) => skin.group))].map((id) => ({ id, label: id }));
       config = data.config || null;
+      reactionMode = data.reactionMode === 'replace' || data.reactionMode === 'both' ? data.reactionMode : 'off';
+      paintReaction();
       paintAll();
       if (!silent) setStatus('');
     } catch {

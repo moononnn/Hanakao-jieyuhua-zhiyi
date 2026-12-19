@@ -23,9 +23,11 @@ const appRoot = path.resolve(here, "..", "..");
 const srcCss = path.join(appRoot, "assets", "bubbles-host.css");
 const srcAssets = path.join(appRoot, "assets", "bubbles");
 const srcScript = path.join(appRoot, "assets", "renderer", "zhiyi-bubbles.js");
+const srcReactions = path.join(appRoot, "assets", "reactions");
 
 const CSS_NAME = "zhiyi-bubbles.css";
 const ASSET_DIR_NAME = "zhiyi-bubbles";
+const REACTION_DIR_NAME = "zy-reactions";
 const SCRIPT_NAME = "zhiyi-bubbles.js";
 const MARK = 'data-zhiyi-bubbles="1"';
 const LINK_TAG = `<link rel="stylesheet" href="themes/${CSS_NAME}" ${MARK}>`;
@@ -66,13 +68,19 @@ async function main() {
 function inspect(renderer) {
   const css = path.join(renderer, "themes", CSS_NAME);
   const assetsDir = path.join(renderer, "themes", ASSET_DIR_NAME);
+  const reactionDir = path.join(renderer, "themes", REACTION_DIR_NAME);
   const script = path.join(renderer, "modules", SCRIPT_NAME);
-  let ok = fs.existsSync(css) && fs.existsSync(assetsDir) && fs.existsSync(script);
+  let ok = fs.existsSync(css) && fs.existsSync(assetsDir) && fs.existsSync(reactionDir) && fs.existsSync(script);
   if (ok) {
     try {
-      // 源样式变了（知意更新）也算没装好
+      // 源样式/脚本变了（知意更新）也算没装好
       if (fs.statSync(css).size !== fs.statSync(srcCss).size) ok = false;
+      if (fs.statSync(script).size !== fs.statSync(srcScript).size) ok = false;
     } catch { ok = false; }
+  }
+  // 闲聊右键回应的宿主小倒丁：右键菜单那排选项靠它接上我们的 hook
+  if (ok) {
+    try { ok = reactionBundle(renderer, true) !== null; } catch { ok = false; }
   }
   if (ok) {
     for (const name of HTML_FILES) {
@@ -83,6 +91,46 @@ function inspect(renderer) {
     }
   }
   return { ok, renderer };
+}
+
+// 找闲聊页的右键菜单 bundle（VoiceCallStage-*.js）：里面有一段 fi(e,t,a) 建快捷回应列表。
+// wantPatched=true 时只回已打过补丁的文件。
+function reactionBundle(renderer, wantPatched) {
+  const dir = path.join(renderer, "assets");
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.endsWith(".js")); } catch { return null; }
+  for (const name of names) {
+    const file = path.join(dir, name);
+    let text;
+    try { text = fs.readFileSync(file, "utf8"); } catch { continue; }
+    if (!text.includes("function fi(e,t,a){") || !text.includes("function cp(e){")) continue;
+    if (text.includes("__zyFiOrig")) { if (wantPatched) return file; continue; }
+    if (!wantPatched) return file;
+  }
+  return null;
+}
+
+function patchReactionBundle(renderer) {
+  const file = reactionBundle(renderer, false);
+  if (!file) return false;
+  const text = fs.readFileSync(file, "utf8");
+  if (text.includes("__zyFiOrig")) return false;
+  const start = text.indexOf("function fi(e,t,a){");
+  const endKey = "}function cp(e){";
+  const endAt = text.indexOf(endKey, start);
+  if (start < 0 || endAt < 0) return false;
+  const original = text.slice(start, endAt + 1); // 包含 fi 的闭尖括号
+  const wrapped = original.replace("function fi(e,t,a){", "function __zyFiOrig(e,t,a){") +
+    "function fi(e,t,a){" +
+    "var H=window.__zyReactions;" +
+    "if(H&&H.build&&e&&e.canReact){try{" +
+    "var send=function(c){var cur=((e.reactions||[]).filter(function(r){return r&&r.actor==='user';})[0]||{}).emoji||null;Dn(e.agentId,e.sourceEntryId,cur===c?null:c);};" +
+    "var r=H.build(e,t,a,send,function(){return __zyFiOrig(e,t,a);});" +
+    "if(Array.isArray(r))return r;" +
+    "}catch(err){}}" +
+    "return __zyFiOrig(e,t,a);}";
+  fs.writeFileSync(file, text.slice(0, start) + wrapped + text.slice(endAt + 1), "utf8");
+  return true;
 }
 
 function copyDir(from, to) {
@@ -121,6 +169,8 @@ function install(renderer) {
   fs.mkdirSync(themes, { recursive: true });
   fs.copyFileSync(srcCss, path.join(themes, CSS_NAME));
   copyDir(srcAssets, path.join(themes, ASSET_DIR_NAME));
+  copyDir(srcReactions, path.join(themes, REACTION_DIR_NAME));
+  try { patchReactionBundle(renderer); } catch { /* ignore */ }
   fs.mkdirSync(path.join(renderer, "modules"), { recursive: true });
   fs.copyFileSync(srcScript, path.join(renderer, "modules", SCRIPT_NAME));
   for (const name of HTML_FILES) {

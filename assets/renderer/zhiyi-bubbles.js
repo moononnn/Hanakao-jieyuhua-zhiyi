@@ -53,6 +53,102 @@
     }
   }
 
+  function applyReactionMode(mode) {
+    REACTION_MODE = (mode === 'replace' || mode === 'both') ? mode : 'off';
+  }
+
+  // ── 闲聊右键回应：茶话会那套图（投喂 8 / 茶杯 18 / 小圆子 18）──
+  // 回应存的是短码（zy:f:coffee / zy:t:happy / zy:o:happy）；宿主右键菜单里那排选项的文字
+  // 和消息下方的回应徽章，都由本脚本的 MutationObserver 换成对应图。
+  var REACTION_MODE = 'off';
+  var REACTION_BASE = (function () {
+    try {
+      var s = document.currentScript && document.currentScript.src;
+      if (s && s.indexOf('modules/') >= 0) return s.replace(/modules\/[^/]+$/, 'themes/zy-reactions/');
+    } catch (e) { /* ignore */ }
+    return 'themes/zy-reactions/';
+  })();
+  var FOOD = [['coffee', '咖啡'], ['tea', '茶'], ['lollipop', '棒棒糖'], ['boba', '奶茶'], ['cookie', '饼干'], ['cake', '蛋糕'], ['strawberry', '草莓'], ['chocolate', '巧克力']];
+  var MOODS = [['happy', '开心'], ['love', '喜欢'], ['starry', '星星眼'], ['moved', '感动'], ['drool', '馋'], ['cuddle', '贴贴'], ['shy', '害羞'], ['proud', '得意'], ['giggle', '偷笑'], ['eyeroll', '翻白眼'], ['pout', '撇嘴'], ['speechless', '无语'], ['cracked', '裂开'], ['grumpy', '气鼓鼓'], ['sweat', '冒汗'], ['scared', '害怕'], ['guilty', '心虚'], ['confused', '疑惑']];
+
+  function reactionUrl(token) {
+    var p = String(token || '').split(':');
+    if (p.length !== 3 || p[0] !== 'zy') return '';
+    var dir = p[1] === 'f' ? 'food' : p[1] === 't' ? 'teacup' : p[1] === 'o' ? 'oc' : '';
+    if (!dir || !/^[a-z]+$/.test(p[2])) return '';
+    return REACTION_BASE + dir + '/' + p[2] + '.png';
+  }
+
+  function buildReactionRows(e, setEmoji) {
+    var cur = ((e && e.reactions) || []).filter(function (r) { return r && r.actor === 'user'; })[0];
+    var curId = cur ? cur.emoji : null;
+    function row(label, prefix, items) {
+      return { choiceRow: {
+        label: label, mode: 'single', selectedId: curId || undefined,
+        options: items.map(function (it) {
+          var token = 'zy:' + prefix + ':' + it[0];
+          return { id: token, label: it[1], visual: token, action: function () { setEmoji(token); } };
+        })
+      } };
+    }
+    return [row('投喂', 'f', FOOD), row('茶杯表情', 't', MOODS), row('小圆子表情', 'o', MOODS)];
+  }
+
+  window.__zyReactions = {
+    build: function (e, t, a, setEmoji, orig) {
+      if (REACTION_MODE === 'off' || !e || !e.canReact) return null;
+      var rows = buildReactionRows(e, setEmoji);
+      if (REACTION_MODE === 'replace') {
+        var out = [];
+        if (a) out.push({ divider: true });
+        return out.concat(rows);
+      }
+      // both：原 emoji 行照旧，再在下面加一组茶话会图
+      var base = orig();
+      return base.concat([{ divider: true }], rows);
+    }
+  };
+
+  function decorateReactions() {
+    // 菜单里的选项文字 → 图
+    var spans = document.querySelectorAll('[class*="_menuEmoji_"]');
+    for (var i = 0; i < spans.length; i++) {
+      var sp = spans[i];
+      var token = (sp.textContent || '').trim();
+      if (token.indexOf('zy:') !== 0 || sp.getAttribute('data-zy-rx') === '1') continue;
+      var url = reactionUrl(token);
+      if (!url) continue;
+      sp.setAttribute('data-zy-rx', '1');
+      sp.style.width = '24px'; sp.style.height = '24px';
+      sp.innerHTML = '<img src="' + url + '" alt="" style="width:24px;height:24px;object-fit:contain;display:block">';
+      // 按组控制列数：投喂一行 8，其余 9 列两行
+      try {
+        var holder = sp.closest('[style*="--menu-choice-columns"]');
+        if (holder) {
+          var group = token.split(':')[1];
+          holder.style.setProperty('--menu-choice-columns', group === 'f' ? '8' : '9');
+        }
+      } catch (e) { /* ignore */ }
+    }
+    // 消息下面的回应徽章 → 图
+    var badges = document.querySelectorAll('[data-reaction-badge]');
+    for (var j = 0; j < badges.length; j++) {
+      var b = badges[j];
+      if (b.getAttribute('data-zy-rx') === '1') continue;
+      var bt = (b.textContent || '').trim();
+      var burl = reactionUrl(bt);
+      if (!burl) continue;
+      b.setAttribute('data-zy-rx', '1');
+      b.innerHTML = '<img src="' + burl + '" alt="' + bt + '" style="width:1.25em;height:1.25em;object-fit:contain;display:block">';
+    }
+  }
+
+  try {
+    var mo = new MutationObserver(decorateReactions);
+    var startObs = function () { if (document.body) mo.observe(document.body, { childList: true, subtree: true, characterData: true }); decorateReactions(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObs, { once: true }); else startObs();
+  } catch (e) { /* ignore */ }
+
   function poll() {
     if (typeof document !== 'undefined' && document.hidden) return;
     refreshAuth().then(function (ready) {
@@ -64,7 +160,7 @@
         cache: 'no-store'
       });
     }).then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (data) { if (data && data.ok) applyConfig(data.config || {}); })
+      .then(function (data) { if (data && data.ok) { applyConfig(data.config || {}); applyReactionMode(data.reactionMode); decorateReactions(); } })
       .catch(function () {});
   }
 
