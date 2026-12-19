@@ -2682,3 +2682,42 @@
   color: var(--ink, #35493e);
   box-shadow: none;
 }
+
+/* 文字竖向居中：光效壳样张同聊天里一样居中，伪元素不往下溢。 */
+.skin-sample-bubble[data-me-skin="liuli"].me,
+.skin-sample-bubble[data-ta-skin="liuli"].ta,
+.skin-sample-bubble[data-me-skin="zheguang"].me,
+.skin-sample-bubble[data-ta-skin="zheguang"].ta,
+.skin-sample-bubble[data-me-skin="xinghe"].me,
+.skin-sample-bubble[data-ta-skin="xinghe"].ta,
+.skin-sample-bubble[data-me-skin="jinbo"].me,
+.skin-sample-bubble[data-ta-skin="jinbo"].ta,
+.skin-sample-bubble[data-me-skin="jiguang"].me,
+.skin-sample-bubble[data-ta-skin="jiguang"].ta,
+.skin-sample-bubble[data-me-skin="liuying"].me,
+.skin-sample-bubble[data-ta-skin="liuying"].ta,
+.skin-sample-bubble[data-me-skin="zhubei"].me,
+.skin-sample-bubble[data-ta-skin="zhubei"].ta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.skin-sample-bubble[data-me-skin="liuli"].me::before,
+.skin-sample-bubble[data-ta-skin="liuli"].ta::before,
+.skin-sample-bubble[data-me-skin="zheguang"].me::before,
+.skin-sample-bubble[data-ta-skin="zheguang"].ta::before,
+.skin-sample-bubble[data-me-skin="xinghe"].me::before,
+.skin-sample-bubble[data-ta-skin="xinghe"].ta::before,
+.skin-sample-bubble[data-me-skin="jinbo"].me::before,
+.skin-sample-bubble[data-ta-skin="jinbo"].ta::before,
+.skin-sample-bubble[data-me-skin="jiguang"].me::before,
+.skin-sample-bubble[data-ta-skin="jiguang"].ta::before,
+.skin-sample-bubble[data-me-skin="liuying"].me::before,
+.skin-sample-bubble[data-ta-skin="liuying"].ta::before,
+.skin-sample-bubble[data-me-skin="zhubei"].me::before,
+.skin-sample-bubble[data-ta-skin="zhubei"].ta::before {
+  box-sizing: border-box;
+}
