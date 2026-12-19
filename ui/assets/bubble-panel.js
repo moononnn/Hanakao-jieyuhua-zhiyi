@@ -66,6 +66,7 @@ if (view) {
   function paintGallery() {
     if (!config) return;
     const current = findSkin(currentId()) || skins[0] || null;
+    const original = findSkin('plain');
     const shownGroups = groups.filter((group) => skins.some((skin) => skin.group === group.id));
     const group = shownGroups.find((g) => g.id === activeGroup)
       || shownGroups.find((g) => g.id === current?.group)
@@ -75,7 +76,7 @@ if (view) {
     // 大类标签：正在用的那款所在组带一颗小圆点
     tabsEl.replaceChildren();
     for (const g of shownGroups) {
-      const count = skins.filter((skin) => skin.group === g.id).length;
+      const count = skins.filter((skin) => skin.group === g.id && skin.id !== 'plain').length;
       const button = makeTab('skin-tab', g.label, count, group && g.id === group.id, () => {
         if (g.id === group?.id && activeSub === 'all' && activeGroup === g.id) return;
         activeGroup = g.id;
@@ -83,7 +84,7 @@ if (view) {
         paintGallery();
       });
       if (g.id === group?.id) button.classList.add('on');
-      if (current && current.group === g.id) {
+      if (current && current.id !== 'plain' && current.group === g.id) {
         const dot = document.createElement('span');
         dot.className = 'skin-tab-dot';
         dot.title = '这一处正在用';
@@ -92,7 +93,7 @@ if (view) {
       tabsEl.append(button);
     }
 
-    const groupSkins = group ? skins.filter((skin) => skin.group === group.id) : [];
+    const groupSkins = group ? skins.filter((skin) => skin.group === group.id && skin.id !== 'plain') : [];
     const subs = Array.isArray(group?.subs) ? group.subs : [];
 
     // 插画装饰的小类：全部 + 各小类（只留款数 > 0 的）
@@ -118,11 +119,12 @@ if (view) {
       }
     }
 
-    // 样张网格：每格一枚真渲染的小气泡 + 名字
+    // 样张网格：每格一枚真渲染的小气泡 + 名字。第一格永远是「原版」，点一下就不换气泡
     const shown = activeSub === 'all' ? groupSkins : groupSkins.filter((skin) => skin.sub === activeSub);
+    const gridSkins = original ? [original, ...shown] : shown;
     const isTa = activeSide === 'ta';
     gridEl.replaceChildren();
-    for (const skin of shown) {
+    for (const skin of gridSkins) {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = 'skin-tile';
@@ -153,7 +155,7 @@ if (view) {
     if (detailEl) {
       const b = detailEl.querySelector('b');
       const span = detailEl.querySelector('span');
-      const selectedVisible = shown.some((skin) => skin.id === current?.id);
+      const selectedVisible = (original && original.id === current?.id) || shown.some((skin) => skin.id === current?.id);
       if (b) b.textContent = current ? (selectedVisible ? current.label : `当前在用：${current.label}`) : '';
       if (span) span.textContent = current?.hint || '';
     }

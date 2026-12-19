@@ -33,6 +33,11 @@ test('设置页用样张网格，不再用原来的下拉', () => {
   assert.ok(picker.includes('taSkin') && picker.includes('meSkin'));
 });
 
+test('气泡网格：每个分类第一格固定「原版」，点一下就不换气泡', () => {
+  assert.ok(picker.includes("const original = findSkin('plain')"));
+  assert.ok(picker.includes('const gridSkins = original ? [original, ...shown] : shown;'));
+});
+
 test('渲染层 CSS：不用 inset 简写，九宫格壳的 ::before 带显式 border-width', () => {
   const host = fs.readFileSync(path.join(appRoot, 'assets/bubbles-host.css'), 'utf8');
   for (const text of [css, host]) {
