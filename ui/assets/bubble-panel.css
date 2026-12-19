@@ -1,6 +1,9 @@
 /* 消息气泡设置（view-bubbles）专用样式：位置/侧切换 + 茶话会式分类样张网格。
    样张本身的皮肤样式在 bubble-preview.css（由茶话会样式表生成）。配色全走 panel.css 变量。 */
 
+/* 这一块的标题下接着小提示，不要标题那条分隔线（否则横线贴着提示条上沿） */
+.bubble-pick-heading { padding-bottom: 12px; border-bottom: 0; }
+
 /* ── 页面内小提示：建议只给闲聊换气泡 ── */
 .bubble-tip {
   display: flex;
