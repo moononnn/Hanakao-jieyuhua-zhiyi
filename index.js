@@ -1,4 +1,6 @@
 import { defineApp } from "./sdk/app-contract/server-client.js";
+import { BUBBLE_CONFIG_KEY, BUBBLE_GROUP_LABELS, BUBBLE_SIDES, BUBBLE_SKINS, BUBBLE_SURFACES, normalizeBubbleConfig } from "./lib/bubble-skins.js";
+import { createBubbleInstaller } from "./lib/bubble-install.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -3301,6 +3303,11 @@ activeFusionServiceDispose = disposeFusionService;
   installBallShutdownHooks();
 
 
+  // 消息气泡：把渲染层小脚本 + 样式装进 renderer，并盯着 Hana 升级后补装
+  const bubbleInstaller = createBubbleInstaller(sdk);
+  bubbleInstaller.start();
+  let bubbleRuntimeHits = 0;
+
   await sdk.routes.register((app) => {
     // 任何路由抛出都换成 JSON + 一行日志。
     // 不对劲的地方：宿主对未捕获异常只回纯文本 "Internal Server Error"，
@@ -3317,6 +3324,36 @@ activeFusionServiceDispose = disposeFusionService;
         } catch { /* 日志失败不能盖住原始错误 */ }
         return c.json({ ok: false, error: "后台这次没成，再点一次试试。" }, 500);
       }
+    });
+
+    // ─── 消息气泡：闲聊 / 聊天 / Code 页 各两枚皮肤（我发的 / 伙伴发的） ───
+    app.get("/bubble-config", async (c) => c.json({
+      ok: true,
+      config: normalizeBubbleConfig(await sdk.storage.global.get(BUBBLE_CONFIG_KEY, null)),
+      skins: BUBBLE_SKINS,
+      surfaces: BUBBLE_SURFACES,
+      sides: BUBBLE_SIDES,
+      groupLabels: BUBBLE_GROUP_LABELS,
+    }));
+    app.post("/bubble-config", async (c) => {
+      let body;
+      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没读懂这次提交。" }, 400); }
+      const config = normalizeBubbleConfig(body && typeof body === "object" && "config" in body ? body.config : body);
+      await sdk.storage.global.set(BUBBLE_CONFIG_KEY, config);
+      return c.json({ ok: true, config });
+    });
+    // 渲染层小脚本每 8 秒来问一次：只回六格配置（小）
+    app.get("/bubble-runtime", async (c) => {
+      bubbleRuntimeHits += 1;
+      return c.json({
+        ok: true,
+        config: normalizeBubbleConfig(await sdk.storage.global.get(BUBBLE_CONFIG_KEY, null)),
+      });
+    });
+    app.get("/bubble-status", (c) => c.json({ ok: true, ...bubbleInstaller.state(), runtimeHits: bubbleRuntimeHits }));
+    app.post("/bubble-reinstall", async (c) => {
+      await bubbleInstaller.selfHeal();
+      return c.json({ ok: true, ...bubbleInstaller.state() });
     });
 
     registerMarketRoutes(app, sdk, createMarketCatalog(sdk));

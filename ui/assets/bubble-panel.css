@@ -1,0 +1,79 @@
+/* 消息气泡设置（view-bubbles）专用样式：只给这一页用，配色全走 panel.css 的变量。 */
+
+.bubble-intro { margin: 2px 0 12px; font-size: 13px; color: var(--muted); }
+
+.bubble-surface { margin-top: 6px; }
+.bubble-surface + .bubble-surface {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.bubble-surface-name {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+
+.bubble-pick { position: relative; flex: none; align-self: flex-start; }
+.bubble-pick summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 132px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.bubble-pick summary::-webkit-details-marker { display: none; }
+.bubble-pick summary::after { content: "▾"; font-size: 11px; color: var(--muted); }
+.bubble-pick[open] summary::after { content: "▴"; }
+.bubble-pick summary:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+
+.bubble-pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 420px;
+  max-height: 200px;
+  margin-top: 8px;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.bubble-opt {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.bubble-opt:hover { background: var(--mint); }
+.bubble-opt[aria-pressed="true"] {
+  border-color: #bcdccc;
+  background: var(--mint);
+  color: var(--mint-deep);
+  font-weight: 600;
+}
+.bubble-opt:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+html[data-appearance="dark"] .bubble-opt[aria-pressed="true"] { border-color: #3f5c4c; }
+
+@media (max-width: 620px) {
+  .bubble-pick { width: 100%; }
+  .bubble-pick summary { width: 100%; }
+  .bubble-pick-list { max-width: 100%; }
+}

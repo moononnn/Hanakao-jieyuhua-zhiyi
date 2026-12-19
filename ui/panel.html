@@ -7,6 +7,7 @@
   <title>解语花·知意设置</title>
   <link rel="stylesheet" href="./assets/panel.css">
   <link rel="stylesheet" href="./assets/panel-layout.css">
+  <link rel="stylesheet" href="./assets/bubble-panel.css">
   <link rel="stylesheet" href="./assets/market.css">
   <link rel="stylesheet" href="./assets/handbook.css">
   <script src="./assets/theme-follow.js"></script>
@@ -377,6 +378,98 @@
             <p id="rec-refine-status" class="ball-status" role="status" aria-live="polite"></p>
             <p id="rec-status" class="ball-status" role="status" aria-live="polite">正在读取推荐设置…</p>
           </section>
+        </section>
+
+        <!-- 消息气泡：闲聊 / 聊天 / Code 页 各两枚皮肤（我发的 / 伙伴发的） -->
+        <section class="view" id="view-bubbles" aria-labelledby="bubbles-title">
+          <header class="view-head">
+            <h1 id="bubbles-title">消息气泡</h1>
+            <p>给闲聊、聊天和 Code 页的消息换一身壳；你说的话和伙伴说的话，可以各挑各的。</p>
+          </header>
+
+          <section class="settings-section" aria-labelledby="bubbles-pick-title">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">泡</span>
+              <div>
+                <p class="eyebrow">外观</p>
+                <h2 id="bubbles-pick-title">三处的消息气泡</h2>
+              </div>
+            </div>
+            <p class="bubble-intro">每一格都能单独挑；挑「原样」就是宿主当前的样子。改完窗口里几秒内换好。</p>
+
+            <div class="bubble-surface" data-bubble-surface="casual">
+              <p class="bubble-surface-name">闲聊</p>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <h3>我发的消息</h3>
+                  <p>闲聊里你说的话用哪一款。</p>
+                </div>
+                <details class="bubble-pick" data-bubble-slot="casual-me">
+                  <summary><span class="bubble-pick-name">原样</span></summary>
+                  <div class="bubble-pick-list" role="group" aria-label="闲聊里我发的消息皮肤"></div>
+                </details>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <h3>伙伴发的消息</h3>
+                  <p>闲聊里伙伴说的话用哪一款。</p>
+                </div>
+                <details class="bubble-pick" data-bubble-slot="casual-ta">
+                  <summary><span class="bubble-pick-name">原样</span></summary>
+                  <div class="bubble-pick-list" role="group" aria-label="闲聊里伙伴发的消息皮肤"></div>
+                </details>
+              </div>
+            </div>
+
+            <div class="bubble-surface" data-bubble-surface="chat">
+              <p class="bubble-surface-name">聊天</p>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <h3>我发的消息</h3>
+                  <p>聊天页里你说的话用哪一款。</p>
+                </div>
+                <details class="bubble-pick" data-bubble-slot="chat-me">
+                  <summary><span class="bubble-pick-name">原样</span></summary>
+                  <div class="bubble-pick-list" role="group" aria-label="聊天页里我发的消息皮肤"></div>
+                </details>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <h3>伙伴发的消息</h3>
+                  <p>聊天页里伙伴说的话用哪一款。</p>
+                </div>
+                <details class="bubble-pick" data-bubble-slot="chat-ta">
+                  <summary><span class="bubble-pick-name">原样</span></summary>
+                  <div class="bubble-pick-list" role="group" aria-label="聊天页里伙伴发的消息皮肤"></div>
+                </details>
+              </div>
+            </div>
+
+            <div class="bubble-surface" data-bubble-surface="code">
+              <p class="bubble-surface-name">Code 页</p>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <h3>我发的消息</h3>
+                  <p>Code 页里你说的话用哪一款。</p>
+                </div>
+                <details class="bubble-pick" data-bubble-slot="code-me">
+                  <summary><span class="bubble-pick-name">原样</span></summary>
+                  <div class="bubble-pick-list" role="group" aria-label="Code 页里我发的消息皮肤"></div>
+                </details>
+              </div>
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <h3>伙伴发的消息</h3>
+                  <p>Code 页里伙伴说的话用哪一款。</p>
+                </div>
+                <details class="bubble-pick" data-bubble-slot="code-ta">
+                  <summary><span class="bubble-pick-name">原样</span></summary>
+                  <div class="bubble-pick-list" role="group" aria-label="Code 页里伙伴发的消息皮肤"></div>
+                </details>
+              </div>
+            </div>
+          </section>
+          <p id="bubble-status" class="ball-status" role="status" aria-live="polite"></p>
         </section>
 
         <!-- 快捷面板：输入框上方那块板子留哪几页、谁排第一栏 -->
@@ -1005,5 +1098,6 @@
   <script type="module" src="./assets/panel-layout.js"></script>
   <script type="module" src="./assets/market.js"></script>
   <script type="module" src="./assets/handbook.js"></script>
+  <script type="module" src="./assets/bubble-panel.js"></script>
 </body>
 </html>
