@@ -54,11 +54,20 @@
   }
 
   function applyReactionMode(mode) {
-    REACTION_MODE = (mode === 'replace' || mode === 'both') ? mode : 'off';
+    var next = (mode === 'replace' || mode === 'both') ? mode : 'off';
+    var prev = REACTION_MODE;
+    REACTION_MODE = next;
+    if (next === 'off') {
+      if (prev !== 'off') { stopReactionObserver(); restoreReactionDecorations(); }
+      return;
+    }
+    try { ensureReactionStyle(); } catch (e) { /* ignore */ }
+    startReactionObserver();
+    if (prev === 'off') scheduleDecorate();
   }
 
   // ── 闲聊右键回应：茶话会那套图（投喂 8 / 茶杯 18 / 小圆子 18）──
-  // 回应存的是短码（zy:f:coffee / zy:t:happy / zy:o:happy）；宿主右键菜单里那排选项的文字
+  // 回应按宿主限制存真 emoji（旧短码 zy:… 仍兼容读取）；宿主右键菜单里那排选项的文字
   // 和消息下方的回应徽章，都由本脚本的 MutationObserver 换成对应图。
   var REACTION_MODE = 'off';
   var REACTION_THEME = 'teacup';
@@ -215,6 +224,10 @@
   function restoreReactionDecorations() {
     hideRxTip();
     try {
+      var st = document.getElementById('zy-rx-style');
+      if (st && st.parentElement) st.parentElement.removeChild(st);
+    } catch (e) { /* ignore */ }
+    try {
       var badges = document.querySelectorAll('[data-reaction-badge][data-zy-rx="1"]');
       for (var i = 0; i < badges.length; i++) {
         var b = badges[i];
@@ -240,7 +253,7 @@
     } catch (e) { /* ignore */ }
   }
   function decorateReactions() {
-    if (REACTION_MODE === 'off') { restoreReactionDecorations(); return; }
+    if (REACTION_MODE === 'off') return;
     ensureReactionStyle();
     // 菜单选项：我们 hook 的 visual 是纯文本短码，React 直接写成文本节点 —— 把短码文本换成图
     try {
@@ -314,11 +327,48 @@
     }
   }
 
-  try {
-    var mo = new MutationObserver(decorateReactions);
-    var startObs = function () { if (document.body) mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-checked', 'data-state', 'class'] }); decorateReactions(); };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObs, { once: true }); else startObs();
-  } catch (e) { /* ignore */ }
+  // 监听只在贴表情开着时挂上；改动静止后节流到一帧一次，画完把自身改动产生的记录清掉。
+  var mo = null;
+  var decorateQueued = false;
+  function scheduleDecorate() {
+    if (decorateQueued || REACTION_MODE === 'off') return;
+    decorateQueued = true;
+    var run = function () {
+      decorateQueued = false;
+      if (REACTION_MODE === 'off') return;
+      try { decorateReactions(); } catch (e) { /* ignore */ }
+      try { if (mo) mo.takeRecords(); } catch (e) { /* ignore */ }
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else setTimeout(run, 16);
+  }
+  function mutationTick() {
+    if (REACTION_MODE === 'off') return;
+    scheduleDecorate();
+  }
+  function startReactionObserver() {
+    if (mo || typeof MutationObserver === 'undefined') return;
+    if (!document.body) {
+      if (!startReactionObserver.waiting) {
+        startReactionObserver.waiting = true;
+        document.addEventListener('DOMContentLoaded', function () {
+          startReactionObserver.waiting = false;
+          if (REACTION_MODE === 'off') return;
+          startReactionObserver();
+          scheduleDecorate();
+        }, { once: true });
+      }
+      return;
+    }
+    mo = new MutationObserver(mutationTick);
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-checked', 'data-state', 'class'] });
+  }
+  function stopReactionObserver() {
+    decorateQueued = false;
+    if (!mo) return;
+    try { mo.disconnect(); } catch (e) { /* ignore */ }
+    mo = null;
+  }
 
   function poll() {
     if (typeof document !== 'undefined' && document.hidden) return;
@@ -331,7 +381,7 @@
         cache: 'no-store'
       });
     }).then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (data) { if (data && data.ok) { applyConfig(data.config || {}); applyReactionMode(data.reactionMode); applyReactionTheme(data.reactionTheme); decorateReactions(); } })
+      .then(function (data) { if (data && data.ok) { applyConfig(data.config || {}); applyReactionTheme(data.reactionTheme); applyReactionMode(data.reactionMode); if (REACTION_MODE !== 'off') scheduleDecorate(); } })
       .catch(function () {});
   }
 

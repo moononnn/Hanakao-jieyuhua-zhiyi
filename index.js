@@ -212,6 +212,7 @@ const APP_ROOT = path.dirname(fileURLToPath(import.meta.url));
 // 闲聊右键回应（茶话会图）：off 不改 / replace 替掉 emoji 行 / both 保留 emoji 再加一组
 const REACTION_MODE_KEY = "reactionMenuMode";
 const REACTION_THEME_KEY = "reactionMoodTheme";
+const BUBBLE_DISABLED_KEY = "bubbleHostDisabled";
 function normalizeReactionMode(value) {
   return value === "replace" || value === "both" ? value : "off";
 }
@@ -3325,9 +3326,11 @@ activeFusionServiceDispose = disposeFusionService;
   installBallShutdownHooks();
 
 
-  // 消息气泡：把渲染层小脚本 + 样式装进 renderer，并盯着 Hana 升级后补装
+  // 消息气泡：把渲染层小脚本 + 样式装进 renderer，并盯着 Hana 升级后补装。
+  // 设置页点过「卸下」后记着不再自动装回，直到再点「装进 Hana」。
   const bubbleInstaller = createBubbleInstaller(sdk);
-  bubbleInstaller.start();
+  const bubbleDisabledAtLoad = !!(await sdk.storage.global.get(BUBBLE_DISABLED_KEY, false));
+  if (!bubbleDisabledAtLoad) bubbleInstaller.start();
   let bubbleRuntimeHits = 0;
 
   await sdk.routes.register((app) => {
@@ -3390,10 +3393,29 @@ activeFusionServiceDispose = disposeFusionService;
         reactionTheme: normalizeReactionTheme(await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup')),
       });
     });
-    app.get("/bubble-status", (c) => c.json({ ok: true, ...bubbleInstaller.state(), runtimeHits: bubbleRuntimeHits }));
+    app.get("/bubble-status", async (c) => {
+      const state = bubbleInstaller.state();
+      return c.json({
+        ok: true,
+        installed: state.ok === true,
+        state,
+        disabled: !!(await sdk.storage.global.get(BUBBLE_DISABLED_KEY, false)),
+        runtimeHits: bubbleRuntimeHits,
+      });
+    });
+    app.post("/bubble-uninstall", async (c) => {
+      await sdk.storage.global.set(BUBBLE_DISABLED_KEY, true);
+      bubbleInstaller.stop();
+      await bubbleInstaller.uninstall();
+      const state = bubbleInstaller.state();
+      return c.json({ ok: true, installed: state.ok === true, state, disabled: true });
+    });
     app.post("/bubble-reinstall", async (c) => {
+      await sdk.storage.global.set(BUBBLE_DISABLED_KEY, false);
+      bubbleInstaller.start({ heal: false });
       await bubbleInstaller.selfHeal();
-      return c.json({ ok: true, ...bubbleInstaller.state() });
+      const state = bubbleInstaller.state();
+      return c.json({ ok: true, installed: state.ok === true, state, disabled: false });
     });
 
     registerMarketRoutes(app, sdk, createMarketCatalog(sdk));

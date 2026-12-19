@@ -54,3 +54,42 @@ test("贴表情引导：Anthropic 风格 content 数组追加文本块", () => {
   assert.ok(out.messages[0].content[1].text.includes(REACTION_GUIDANCE_MARK));
   assert.ok(buildReactionGuidance("oc").includes("小圆子"));
 });
+
+test("贴表情引导：工具定义包在 request.request 里也认得到，最后一条是 assistant 时补一条用户消息", () => {
+  const body = {
+    provider: "p",
+    request: {
+      model: "m",
+      messages: [{ role: "user", content: "你好" }, { role: "assistant", content: "在的" }],
+      tools: [{ type: "function", function: { name: "chat_react" } }],
+    },
+  };
+  assert.equal(payloadHasCasualTools(body), true);
+  const out = injectCasualReactionGuidance(body, "teacup");
+  assert.equal(out.request.messages.length, 3);
+  assert.equal(out.request.messages[2].role, "user");
+  assert.ok(out.request.messages[2].content.includes(REACTION_GUIDANCE_MARK));
+  assert.equal(body.request.messages.length, 2);
+});
+
+test("贴表情引导：工具名只是相近（chat_sayer）不算闲聊请求", () => {
+  const body = {
+    messages: [{ role: "user", content: "hi" }],
+    tools: [{ name: "chat_sayer" }, { name: "chat_react_log" }],
+  };
+  assert.equal(payloadHasCasualTools(body), false);
+  assert.equal(injectCasualReactionGuidance(body, "teacup"), body);
+});
+
+test("贴表情引导：闲聊工具家族换一枚（chat_sticker）也算，没 chat_react 时不催它去调", () => {
+  const body = {
+    messages: [{ role: "user", content: "hi" }],
+    tools: [{ name: "chat_say" }, { name: "chat_sticker" }],
+  };
+  assert.equal(payloadHasCasualTools(body), true);
+  const out = injectCasualReactionGuidance(body, "teacup");
+  const text = out.messages[0].content;
+  assert.ok(text.includes(REACTION_GUIDANCE_MARK));
+  assert.equal(text.includes("要贴表情时用 chat_react"), false);
+  assert.ok(text.includes("没有 chat_react 工具"));
+});

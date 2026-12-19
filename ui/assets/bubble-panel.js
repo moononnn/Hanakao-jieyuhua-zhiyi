@@ -16,8 +16,12 @@ if (view) {
   const reactionButtons = [...view.querySelectorAll('[data-reaction-mode]')];
   const reactionStatus = view.querySelector('#reaction-status');
   const reactionThemeButtons = [...view.querySelectorAll('[data-reaction-theme]')];
+  const mountBtn = view.querySelector('#bubble-mount-btn');
+  const mountStatus = view.querySelector('#bubble-mount-status');
   let reactionMode = 'off';
   let reactionTheme = 'teacup';
+  let mountInstalled = false;
+  let mountBusy = false;
 
   let skins = [];
   let groups = [];
@@ -264,5 +268,70 @@ if (view) {
     });
   }
 
+  function paintMount(message) {
+    if (!mountBtn) return;
+    if (mountBusy) {
+      mountBtn.disabled = true;
+      mountBtn.textContent = '正在处理…';
+    } else {
+      mountBtn.disabled = false;
+      mountBtn.textContent = mountInstalled ? '从 Hana 卸下气泡效果' : '装进 Hana';
+    }
+    if (message !== undefined && mountStatus) mountStatus.textContent = message;
+  }
+
+  async function loadMount() {
+    if (!mountBtn) return;
+    try {
+      const res = await hana.api.fetch('/bubble-status');
+      const data = await res.json();
+      if (!res.ok || !data || data.ok !== true) throw new Error('status');
+      mountInstalled = data.installed === true;
+      const state = data.state || {};
+      let note = '';
+      if (!mountInstalled) {
+        if (state.baseOk && state.patch === 'unsupported') note = '样式已装好，但右键贴表情这版 Hana 认不出，暂时用不了。';
+        else if (data.disabled) note = '已经卸下了，重开 Hana 后窗口恢复原样。';
+        else if (state.message) note = state.message;
+      }
+      paintMount(note);
+    } catch {
+      mountBtn.disabled = true;
+      mountBtn.textContent = '暂时看不到状态';
+    }
+  }
+
+  if (mountBtn) {
+    mountBtn.addEventListener('click', async () => {
+      if (mountBusy) return;
+      mountBusy = true;
+      paintMount('正在处理…');
+      const goingUninstall = mountInstalled;
+      try {
+        const res = await hana.api.fetch(goingUninstall ? '/bubble-uninstall' : '/bubble-reinstall', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data || data.ok !== true) throw new Error('failed');
+        mountInstalled = data.installed === true;
+        const state = data.state || {};
+        mountBusy = false;
+        let msg;
+        if (goingUninstall) {
+          msg = mountInstalled ? (state.message || '还没卸干净，再点一次试试。') : '已从 Hana 窗口里卸下，重开 Hana 后完全恢复原样。';
+        } else if (mountInstalled) {
+          msg = '已装进 Hana，重开 Hana 后气泡和贴表情会生效。';
+        } else if (state.baseOk && state.patch === 'unsupported') {
+          msg = '样式已装好，但右键贴表情这版 Hana 认不出，暂时用不了。';
+        } else {
+          msg = state.message || '这次没装上，再点一次试试。';
+        }
+        paintMount(msg);
+      } catch {
+        mountBusy = false;
+        paintMount('没连上后台，再点一次试试。');
+      }
+    });
+  }
+
   void load(false);
+  void loadMount();
 }
