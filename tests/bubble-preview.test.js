@@ -46,3 +46,11 @@ test('渲染层 CSS：不用 inset 简写，九宫格壳的 ::before 带显式 b
   assert.ok(host.includes('border-style: solid !important; border-width: 24px !important;'));
   assert.ok(host.includes('top: 0 !important;'));
 });
+
+test('渲染层 CSS：插画四款的 :is(...) 并列选择器没被重复插目标选择器', () => {
+  const host = fs.readFileSync(path.join(appRoot, 'assets/bubbles-host.css'), 'utf8');
+  // 正确：:is(html[data-zy-casual-me="ill-croc"], …) [data-chat-surface-pane="casual"] …
+  assert.ok(host.includes(':is(html[data-zy-casual-me="ill-croc"], html[data-zy-casual-me="ill-fox"], html[data-zy-casual-me="ill-berry"], html[data-zy-casual-me="ill-whale"]) [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]'));
+  // 坏写法：:is( 里第一项属性后面直接跟了一段目标选择器再接逗号
+  assert.equal(/:is\(html\[data-zy-[a-z]+-(?:me|ta)="[^"]+"\] \[[^\n]*, html\[/.test(host), false);
+});
