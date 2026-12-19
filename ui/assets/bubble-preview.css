@@ -2702,8 +2702,8 @@
   flex-direction: column;
   justify-content: center;
   min-height: 48px;
-  padding-top: 0;
-  padding-bottom: 0;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 .skin-sample-bubble[data-me-skin="liuli"].me::before,
 .skin-sample-bubble[data-ta-skin="liuli"].ta::before,

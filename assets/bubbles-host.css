@@ -8133,8 +8133,8 @@ html[data-zy-code-ta="zhubei"] [data-card-instance-id="card:code-chat"] [class*=
   flex-direction: column !important;
   justify-content: center !important;
   min-height: 48px !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
 }
 html[data-zy-casual-me="liuli"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]::before,
 html[data-zy-casual-ta="liuli"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])::before,
