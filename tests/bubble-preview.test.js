@@ -50,7 +50,15 @@ test('渲染层 CSS：不用 inset 简写，九宫格壳的 ::before 带显式 b
 test('渲染层 CSS：插画四款的 :is(...) 并列选择器没被重复插目标选择器', () => {
   const host = fs.readFileSync(path.join(appRoot, 'assets/bubbles-host.css'), 'utf8');
   // 正确：:is(html[data-zy-casual-me="ill-croc"], …) [data-chat-surface-pane="casual"] …
-  assert.ok(host.includes(':is(html[data-zy-casual-me="ill-croc"], html[data-zy-casual-me="ill-fox"], html[data-zy-casual-me="ill-berry"], html[data-zy-casual-me="ill-whale"]) [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]'));
+  assert.ok(host.includes(':is(html[data-zy-casual-me="ill-croc"], html[data-zy-casual-me="ill-fox"], html[data-zy-casual-me="ill-berry"], html[data-zy-casual-me="ill-whale"]) [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"]:not([data-zy-host-never])'));
   // 坏写法：:is( 里第一项属性后面直接跟了一段目标选择器再接逗号
   assert.equal(/:is\(html\[data-zy-[a-z]+-(?:me|ta)="[^"]+"\] \[[^\n]*, html\[/.test(host), false);
+});
+
+test('渲染层 CSS：me / ta 目标选择器特异性配平，me 覆盖规则压得住 :is(me, ta) 分组', () => {
+  const host = fs.readFileSync(path.join(appRoot, 'assets/bubbles-host.css'), 'utf8');
+  assert.ok(host.includes('[class*="_bubbleUser_"]:not([data-zy-host-never])'));
+  assert.ok(host.includes('[data-user-bubble]:not([data-zy-host-never])'));
+  // ta 侧原来那枚排除自身气泡的 :not 还在（正是它把 ta 分支的特异性抬高了一格）
+  assert.ok(host.includes('[class*="_bubble_"]:not([class*="_bubbleUser_"])'));
 });
