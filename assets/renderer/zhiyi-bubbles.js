@@ -111,7 +111,62 @@
     }
   };
 
+  var RX_STYLE_ID = 'zy-rx-style';
+  function ensureReactionStyle() {
+    if (document.getElementById(RX_STYLE_ID)) return;
+    var st = document.createElement('style');
+    st.id = RX_STYLE_ID;
+    st.textContent =
+      '[data-zy-rx="1"]{position:relative;}' +
+      '[data-zy-rx="1"][data-zy-selected="1"]{background:rgba(140,180,120,.22)!important;box-shadow:0 0 0 2px #7fa66b inset!important;border-radius:10px!important;overflow:visible!important;}' +
+      '[data-zy-rx="1"][data-zy-selected="1"]::after{content:"✓";position:absolute;top:-5px;right:-5px;width:15px;height:15px;border-radius:50%;background:#7fa66b;color:#fff;font-size:10px;line-height:15px;text-align:center;font-weight:700;box-shadow:0 0 0 1.5px #fff;pointer-events:none;}' +
+      '[data-reaction-badge][data-zy-rx="1"]{width:auto!important;height:auto!important;font-size:18px!important;background:transparent!important;}' +
+      '#zy-rx-big{position:fixed;z-index:2147483647;pointer-events:none;display:none;flex-direction:column;align-items:center;gap:4px;padding:8px 10px 6px;border-radius:12px;background:#fffdf7;box-shadow:0 6px 20px rgba(60,50,30,.22);border:1px solid rgba(120,100,70,.18);}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function getRxTip() {
+    var tip = document.getElementById('zy-rx-big');
+    if (tip) return tip;
+    tip = document.createElement('div');
+    tip.id = 'zy-rx-big';
+    var ti = document.createElement('img');
+    ti.id = 'zy-rx-big-img';
+    ti.draggable = false;
+    ti.style.width = '76px'; ti.style.height = '76px'; ti.style.objectFit = 'contain';
+    var tn = document.createElement('span');
+    tn.id = 'zy-rx-big-name';
+    tn.style.fontSize = '12px'; tn.style.color = '#5b4a38';
+    tip.appendChild(ti); tip.appendChild(tn);
+    document.body.appendChild(tip);
+    return tip;
+  }
+  function showRxTip(parent, token) {
+    try {
+      var url = reactionUrl(token);
+      if (!url) return;
+      var tip = getRxTip();
+      var ti = tip.querySelector('#zy-rx-big-img');
+      var tn = tip.querySelector('#zy-rx-big-name');
+      ti.src = url;
+      tn.textContent = parent.getAttribute('title') || parent.getAttribute('aria-label') || '';
+      tip.style.display = 'flex';
+      var r = parent.getBoundingClientRect();
+      var tw = 108, th = 112;
+      var left = r.left + r.width / 2 - tw / 2;
+      var top = r.top - th - 8;
+      if (top < 6) top = r.bottom + 8;
+      if (left < 6) left = 6;
+      if (left + tw > window.innerWidth - 6) left = window.innerWidth - tw - 6;
+      tip.style.left = Math.round(left) + 'px';
+      tip.style.top = Math.round(top) + 'px';
+    } catch (e) { /* ignore */ }
+  }
+  function hideRxTip() {
+    var tip = document.getElementById('zy-rx-big');
+    if (tip) tip.style.display = 'none';
+  }
   function decorateReactions() {
+    ensureReactionStyle();
     // 菜单选项：我们 hook 的 visual 是纯文本短码，React 直接写成文本节点 —— 把短码文本换成图
     try {
       var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
@@ -129,16 +184,32 @@
         var parent = node.parentElement;
         if (!parent || parent.getAttribute('data-zy-rx') === '1') continue;
         parent.setAttribute('data-zy-rx', '1');
+        parent.setAttribute('data-zy-token', t);
         var img = document.createElement('img');
-        img.src = url; img.alt = ''; img.draggable = false;
-        img.style.width = '22px'; img.style.height = '22px'; img.style.objectFit = 'contain'; img.style.display = 'block';
+        img.src = url; img.alt = parent.getAttribute('title') || parent.getAttribute('aria-label') || ''; img.draggable = false;
+        img.style.width = '24px'; img.style.height = '24px'; img.style.objectFit = 'contain'; img.style.display = 'block';
         node.nodeValue = '';
         parent.insertBefore(img, parent.firstChild);
         // 按组控制列数：投喂一行 8，其余 9 列两行
         try {
           var holder = parent.closest('[style*="--menu-choice-columns"]');
-          if (holder) holder.style.setProperty('--menu-choice-columns', t.split(':')[1] === 'f' ? '8' : '9');
+          if (holder) holder.style.setProperty('--menu-choice-columns', t.split(':')[1] === 'f' ? '8' : '8');
         } catch (e) { /* ignore */ }
+        if (!parent.getAttribute('data-zy-hover')) {
+          parent.setAttribute('data-zy-hover', '1');
+          parent.addEventListener('mouseenter', function () { var el = this; showRxTip(el, el.getAttribute('data-zy-token')); });
+          parent.addEventListener('mouseleave', hideRxTip);
+          parent.addEventListener('click', hideRxTip);
+        }
+      }
+    } catch (e) { /* ignore */ }
+    // 选中态同步（aria-checked / data-state）
+    try {
+      var opts = document.querySelectorAll('[data-zy-token]');
+      for (var k = 0; k < opts.length; k++) {
+        var o = opts[k];
+        var sel = o.getAttribute('aria-checked') === 'true' || o.getAttribute('data-state') === 'checked' || o.getAttribute('data-state') === 'on';
+        if (sel) o.setAttribute('data-zy-selected', '1'); else o.removeAttribute('data-zy-selected');
       }
     } catch (e) { /* ignore */ }
     // 消息下面的回应徽章 → 图
@@ -152,15 +223,15 @@
       b.setAttribute('data-zy-rx', '1');
       b.innerHTML = '';
       var bi = document.createElement('img');
-      bi.src = burl; bi.alt = bt; bi.draggable = false;
-      bi.style.width = '1.25em'; bi.style.height = '1.25em'; bi.style.objectFit = 'contain'; bi.style.display = 'block';
+      bi.src = burl; bi.alt = b.getAttribute('aria-label') || bt; bi.draggable = false;
+      bi.style.width = '1.6em'; bi.style.height = '1.6em'; bi.style.objectFit = 'contain'; bi.style.display = 'block';
       b.appendChild(bi);
     }
   }
 
   try {
     var mo = new MutationObserver(decorateReactions);
-    var startObs = function () { if (document.body) mo.observe(document.body, { childList: true, subtree: true, characterData: true }); decorateReactions(); };
+    var startObs = function () { if (document.body) mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-checked', 'data-state', 'class'] }); decorateReactions(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObs, { once: true }); else startObs();
   } catch (e) { /* ignore */ }
 
