@@ -212,7 +212,35 @@
     var tip = document.getElementById('zy-rx-big');
     if (tip) tip.style.display = 'none';
   }
+  function restoreReactionDecorations() {
+    hideRxTip();
+    try {
+      var badges = document.querySelectorAll('[data-reaction-badge][data-zy-rx="1"]');
+      for (var i = 0; i < badges.length; i++) {
+        var b = badges[i];
+        var raw = b.getAttribute('data-zy-emoji') || '';
+        b.innerHTML = '';
+        if (raw) b.textContent = raw;
+        b.removeAttribute('data-zy-rx');
+        b.removeAttribute('data-zy-emoji');
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      var opts = document.querySelectorAll('[data-zy-token]');
+      for (var j = 0; j < opts.length; j++) {
+        var o = opts[j];
+        if (o.getAttribute('data-zy-rx') === '1') {
+          var img = o.querySelector('img');
+          if (img && img.parentElement === o) img.remove();
+          o.removeAttribute('data-zy-rx');
+          o.removeAttribute('data-zy-token');
+          o.removeAttribute('data-zy-selected');
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
   function decorateReactions() {
+    if (REACTION_MODE === 'off') { restoreReactionDecorations(); return; }
     ensureReactionStyle();
     // 菜单选项：我们 hook 的 visual 是纯文本短码，React 直接写成文本节点 —— 把短码文本换成图
     try {
