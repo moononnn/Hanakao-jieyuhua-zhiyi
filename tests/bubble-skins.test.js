@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BUBBLE_SKINS,
   BUBBLE_SURFACES,
+  BUBBLE_GROUPS,
   normalizeBubbleConfig,
   bubbleConfigHasSkin,
   bubbleHostAttributes,
@@ -40,4 +41,15 @@ test("皮肤清单来自茶话会且 id 不重复", () => {
   assert.ok(BUBBLE_SKINS.length >= 30);
   assert.equal(new Set(BUBBLE_SKINS.map((s) => s.id)).size, BUBBLE_SKINS.length);
   assert.ok(BUBBLE_SKINS.some((s) => s.id === "plain"));
+});
+
+test("分组：每款皮肤都落进某组，插画小类在组定义里认得到", () => {
+  const groupIds = new Set(BUBBLE_GROUPS.map((g) => g.id));
+  const subIds = new Set(BUBBLE_GROUPS.flatMap((g) => (g.subs || []).map((s) => s.id)));
+  for (const skin of BUBBLE_SKINS) {
+    assert.ok(groupIds.has(skin.group), skin.id);
+    if (skin.sub) assert.ok(subIds.has(skin.sub), skin.id);
+  }
+  assert.equal(BUBBLE_GROUPS.length, 3);
+  assert.ok(BUBBLE_GROUPS.some((g) => g.id === "illustrated" && g.subs.length === 4));
 });

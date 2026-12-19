@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appRoot = path.resolve(here, '..');
+const css = fs.readFileSync(path.join(appRoot, 'ui/assets/bubble-preview.css'), 'utf8');
+const panel = fs.readFileSync(path.join(appRoot, 'ui/panel.html'), 'utf8');
+const picker = fs.readFileSync(path.join(appRoot, 'ui/assets/bubble-panel.js'), 'utf8');
+
+test('预览样式：素材全走 bubble-art 路由，没有残留相对路径', () => {
+  assert.ok(css.includes('/api/apps/jiegehua-zhiyi/routes/bubble-art/illustrated-bubbles/'));
+  assert.ok(css.includes('/api/apps/jiegehua-zhiyi/routes/bubble-art/light-bubbles/'));
+  assert.ok(!/url\("(?:illustrated|light)-bubbles\//.test(css));
+});
+
+test('预览样式：几类皮肤都有样张规则', () => {
+  for (const id of ['art-mossdeer', 'art-paperduck', 'xinghe', 'zhubei', 'rainbow', 'ill-croc', 'ill-fox', 'ill-berry', 'ill-whale']) {
+    assert.ok(css.includes(`[data-me-skin="${id}"]`), id);
+  }
+  assert.ok(css.includes('.skin-sample-bubble[data-me-skin="art-mossdeer"]'));
+  assert.ok(css.includes('.skin-sample-bubble:is([data-me-skin="ill-croc"]'));
+});
+
+test('设置页用样张网格，不再用原来的下拉', () => {
+  assert.ok(panel.includes('./assets/bubble-preview.css'));
+  assert.ok(panel.includes('class="skin-grid"'));
+  assert.ok(!panel.includes('class="bubble-pick"'));
+  assert.ok(picker.includes('skin-sample-bubble'));
+  assert.ok(picker.includes('taSkin') && picker.includes('meSkin'));
+});

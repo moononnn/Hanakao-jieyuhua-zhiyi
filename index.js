@@ -1,5 +1,5 @@
 import { defineApp } from "./sdk/app-contract/server-client.js";
-import { BUBBLE_CONFIG_KEY, BUBBLE_GROUP_LABELS, BUBBLE_SIDES, BUBBLE_SKINS, BUBBLE_SURFACES, normalizeBubbleConfig } from "./lib/bubble-skins.js";
+import { BUBBLE_CONFIG_KEY, BUBBLE_GROUP_LABELS, BUBBLE_GROUPS, BUBBLE_SIDES, BUBBLE_SKINS, BUBBLE_SURFACES, normalizeBubbleConfig } from "./lib/bubble-skins.js";
 import { createBubbleInstaller } from "./lib/bubble-install.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -3334,7 +3334,23 @@ activeFusionServiceDispose = disposeFusionService;
       surfaces: BUBBLE_SURFACES,
       sides: BUBBLE_SIDES,
       groupLabels: BUBBLE_GROUP_LABELS,
+      groups: BUBBLE_GROUPS,
     }));
+    // 设置页样张用的皮肤素材（插画气泡的底图/动效图、光效图）；只认两套目录和图片扩展名
+    app.get("/bubble-art/:set/:file", (c) => {
+      const set = String(c.req.param("set") || "");
+      const file = String(c.req.param("file") || "");
+      if (!/^(illustrated-bubbles|light-bubbles)$/.test(set) || !/^[a-z0-9][a-z0-9._-]*\.(webp|png)$/i.test(file)) {
+        return c.json({ ok: false, error: "没有这张图。" }, 404);
+      }
+      const filePath = path.join(APP_ROOT, "assets", "bubbles", set, file);
+      let bytes;
+      try { bytes = fs.readFileSync(filePath); } catch { return c.json({ ok: false, error: "没有这张图。" }, 404); }
+      return c.body(bytes, 200, {
+        "content-type": file.endsWith(".png") ? "image/png" : "image/webp",
+        "cache-control": "private, max-age=86400",
+      });
+    });
     app.post("/bubble-config", async (c) => {
       let body;
       try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没读懂这次提交。" }, 400); }

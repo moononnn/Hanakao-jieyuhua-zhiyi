@@ -1,58 +1,172 @@
 // 消息气泡设置（view-bubbles）
-// 三处（闲聊 / 聊天 / Code 页）× 两侧（我发的 / 伙伴发的）各挑一款皮肤。
-// 皮肤清单和选项来自后端 /bubble-config；改完立即 POST 保存，宿主窗口里的
-// modules/zhiyi-bubbles.js 每 8 秒拉一次配置，把 data-zy-* 属性挂到 <html> 上。
+// 位置（闲聊 / 聊天 / Code 页）× 哪一侧（我发的 / 伙伴发的）各挑一款皮肤。
+// 样张用茶话会的皮肤样式直接渲染（assets/bubble-preview.css），点一下立即保存；
+// 宿主窗口里的 modules/zhiyi-bubbles.js 每 8 秒拉一次配置，把 data-zy-* 属性挂到 <html> 上。
 import { hana } from './sdk.js';
 
 const view = document.querySelector('#view-bubbles');
 if (view) {
   const statusEl = view.querySelector('#bubble-status');
-  const picks = [...view.querySelectorAll('.bubble-pick')];
+  const surfaceButtons = [...view.querySelectorAll('[data-bubble-surface]')];
+  const sideButtons = [...view.querySelectorAll('[data-bubble-side]')];
+  const tabsEl = view.querySelector('.skin-tabs');
+  const subTabsEl = view.querySelector('.skin-subtabs');
+  const gridEl = view.querySelector('.skin-grid');
+  const detailEl = view.querySelector('.skin-detail');
+
   let skins = [];
+  let groups = [];
   let config = null;
+  let activeSurface = surfaceButtons[0]?.dataset.bubbleSurface || 'casual';
+  let activeSide = 'me';
+  let activeGroup = null; // null = 跟着这一格正在用的那款走
+  let activeSub = 'all';
+
+  const findSkin = (id) => skins.find((skin) => skin.id === id) || null;
+  const currentId = () => (config && config[activeSurface] ? config[activeSurface][activeSide] : 'plain');
 
   function setStatus(text) {
     if (statusEl) statusEl.textContent = text || '';
   }
 
-  function skinLabel(id) {
-    const skin = skins.find((s) => s.id === id);
-    return skin ? skin.label : '原样';
+  function paintPickers() {
+    for (const btn of surfaceButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.bubbleSurface === activeSurface));
+    }
+    for (const btn of sideButtons) {
+      const side = btn.dataset.bubbleSide;
+      btn.setAttribute('aria-pressed', String(side === activeSide));
+      const now = btn.querySelector('.bubble-side-now');
+      if (now) now.textContent = (config && findSkin(config[activeSurface]?.[side])?.label) || '原样';
+    }
   }
 
-  function paint() {
+  function makeTab(className, label, count, pressed, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.setAttribute('aria-pressed', String(pressed));
+    button.append(document.createTextNode(label));
+    const num = document.createElement('em');
+    num.textContent = String(count);
+    button.append(num);
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function paintGallery() {
     if (!config) return;
-    for (const pick of picks) {
-      const [surface, side] = (pick.dataset.bubbleSlot || '').split('-');
-      const id = (config[surface] && config[surface][side]) || 'plain';
-      const nameEl = pick.querySelector('.bubble-pick-name');
-      if (nameEl) nameEl.textContent = skinLabel(id);
-      for (const btn of pick.querySelectorAll('.bubble-opt')) {
-        btn.setAttribute('aria-pressed', btn.dataset.skin === id ? 'true' : 'false');
+    const current = findSkin(currentId()) || skins[0] || null;
+    const shownGroups = groups.filter((group) => skins.some((skin) => skin.group === group.id));
+    const group = shownGroups.find((g) => g.id === activeGroup)
+      || shownGroups.find((g) => g.id === current?.group)
+      || shownGroups[0]
+      || null;
+
+    // 大类标签：正在用的那款所在组带一颗小圆点
+    tabsEl.replaceChildren();
+    for (const g of shownGroups) {
+      const count = skins.filter((skin) => skin.group === g.id).length;
+      const button = makeTab('skin-tab', g.label, count, group && g.id === group.id, () => {
+        if (g.id === group?.id && activeSub === 'all' && activeGroup === g.id) return;
+        activeGroup = g.id;
+        activeSub = 'all';
+        paintGallery();
+      });
+      if (g.id === group?.id) button.classList.add('on');
+      if (current && current.group === g.id) {
+        const dot = document.createElement('span');
+        dot.className = 'skin-tab-dot';
+        dot.title = '这一处正在用';
+        button.append(dot);
       }
+      tabsEl.append(button);
+    }
+
+    const groupSkins = group ? skins.filter((skin) => skin.group === group.id) : [];
+    const subs = Array.isArray(group?.subs) ? group.subs : [];
+
+    // 插画装饰的小类：全部 + 各小类（只留款数 > 0 的）
+    subTabsEl.replaceChildren();
+    if (subs.length) {
+      const rows = [{ id: 'all', label: '全部', count: groupSkins.length }]
+        .concat(subs.map((sub) => ({
+          id: sub.id,
+          label: sub.label,
+          count: groupSkins.filter((skin) => skin.sub === sub.id).length,
+        })))
+        .filter((row) => row.id === 'all' || row.count > 0);
+      const activeSubId = rows.some((row) => row.id === activeSub) ? activeSub : 'all';
+      activeSub = activeSubId;
+      for (const row of rows) {
+        const button = makeTab('skin-subtab', row.label, row.count, row.id === activeSubId, () => {
+          if (row.id === activeSub) return;
+          activeSub = row.id;
+          paintGallery();
+        });
+        if (row.id === activeSubId) button.classList.add('on');
+        subTabsEl.append(button);
+      }
+    }
+
+    // 样张网格：每格一枚真渲染的小气泡 + 名字
+    const shown = activeSub === 'all' ? groupSkins : groupSkins.filter((skin) => skin.sub === activeSub);
+    const isTa = activeSide === 'ta';
+    gridEl.replaceChildren();
+    for (const skin of shown) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'skin-tile';
+      tile.setAttribute('aria-pressed', String(skin.id === currentId()));
+      tile.title = `${skin.label}：${skin.hint}`;
+      if (skin.id === currentId()) tile.classList.add('on');
+
+      const sample = document.createElement('span');
+      sample.className = 'skin-sample';
+      const bubble = document.createElement('span');
+      bubble.className = `skin-sample-bubble ${isTa ? 'ta' : 'me'}`;
+      bubble.textContent = isTa ? '好呀' : '来啦';
+      if (skin.id !== 'plain') {
+        if (isTa) bubble.dataset.taSkin = skin.id;
+        else bubble.dataset.meSkin = skin.id;
+      }
+      sample.append(bubble);
+
+      const name = document.createElement('span');
+      name.className = 'skin-tile-name';
+      name.textContent = skin.label;
+      tile.append(sample, name);
+      tile.addEventListener('click', () => choose(skin));
+      gridEl.append(tile);
+    }
+
+    // 说明只跟选中那款：一行
+    if (detailEl) {
+      const b = detailEl.querySelector('b');
+      const span = detailEl.querySelector('span');
+      const selectedVisible = shown.some((skin) => skin.id === current?.id);
+      if (b) b.textContent = current ? (selectedVisible ? current.label : `当前在用：${current.label}`) : '';
+      if (span) span.textContent = current?.hint || '';
     }
   }
 
-  function fillLists() {
-    for (const pick of picks) {
-      const list = pick.querySelector('.bubble-pick-list');
-      if (!list) continue;
-      list.textContent = '';
-      for (const skin of skins) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'bubble-opt';
-        btn.dataset.skin = skin.id;
-        btn.setAttribute('aria-pressed', 'false');
-        btn.textContent = skin.label;
-        if (skin.hint) btn.title = skin.hint;
-        btn.addEventListener('click', () => choose(pick, skin.id));
-        list.appendChild(btn);
-      }
-    }
+  function paintAll() {
+    paintPickers();
+    paintGallery();
   }
 
-  async function save() {
+  function choose(skin) {
+    if (!config) return;
+    const side = activeSide;
+    const surface = activeSurface;
+    if (!config[surface] || config[surface][side] === skin.id) return;
+    config[surface][side] = skin.id;
+    paintAll();
+    void save(surface, side);
+  }
+
+  async function save(surface, side) {
+    const label = findSkin(config?.[surface]?.[side])?.label || '原样';
     setStatus('正在保存…');
     try {
       const response = await hana.api.fetch('/bubble-config', {
@@ -62,49 +176,51 @@ if (view) {
       });
       const payload = await response.json();
       if (!response.ok || !payload || payload.ok !== true) throw new Error((payload && payload.error) || '没保存上');
-      config = payload.config;
-      paint();
-      setStatus('已保存，窗口里几秒内就换好。');
-    } catch (error) {
-      setStatus((error && error.message) || '没保存上，再点一次试试。');
+      config = payload.config || config;
+      paintAll();
+      setStatus(`已换上「${label}」，窗口里几秒内就换好了。`);
+    } catch {
+      setStatus('没保存上，再点一次试试。');
+      void load(true);
     }
   }
 
-  function choose(pick, skinId) {
-    if (!config) return;
-    const [surface, side] = (pick.dataset.bubbleSlot || '').split('-');
-    if (!surface || !side || !config[surface]) return;
-    pick.open = false;
-    if (config[surface][side] === skinId) return;
-    config[surface][side] = skinId;
-    paint();
-    void save();
-  }
-
-  async function load() {
-    setStatus('正在读取…');
+  async function load(silent) {
+    if (!silent) setStatus('正在读取…');
     try {
       const response = await hana.api.fetch('/bubble-config');
       const data = await response.json();
       if (!response.ok || !data || data.ok !== true) throw new Error('读取失败');
       skins = Array.isArray(data.skins) ? data.skins : [];
-      config = data.config;
-      fillLists();
-      paint();
-      setStatus('');
+      groups = Array.isArray(data.groups) && data.groups.length
+        ? data.groups
+        : [...new Set(skins.map((skin) => skin.group))].map((id) => ({ id, label: id }));
+      config = data.config || null;
+      paintAll();
+      if (!silent) setStatus('');
     } catch {
-      setStatus('读不到气泡设置，刷新页面再试。');
+      if (!silent) setStatus('读不到气泡设置，刷新页面再试。');
     }
   }
 
-  // 同一时间只开一个选择列表，免得六个都摊着
-  view.addEventListener('toggle', (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLDetailsElement) || !target.open) return;
-    for (const other of picks) {
-      if (other !== target && other.open) other.open = false;
-    }
-  }, true);
+  for (const btn of surfaceButtons) {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.bubbleSurface === activeSurface) return;
+      activeSurface = btn.dataset.bubbleSurface;
+      activeGroup = null;
+      activeSub = 'all';
+      paintAll();
+    });
+  }
+  for (const btn of sideButtons) {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.bubbleSide === activeSide) return;
+      activeSide = btn.dataset.bubbleSide;
+      activeGroup = null;
+      activeSub = 'all';
+      paintAll();
+    });
+  }
 
-  void load();
+  void load(false);
 }
