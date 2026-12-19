@@ -2683,7 +2683,7 @@
   box-shadow: none;
 }
 
-/* 光效样张：保持茶话会原本的扁平小胶囊比例，只把文字竖向/水平居中，左右给足呼吸空间。 */
+/* 光效样张：保持茶话会原本的扁平小胶囊比例，只把文字竖向/水平居中，宽度统一 100px、高 30px，左右不挤。 */
 .skin-sample-bubble[data-me-skin="liuli"].me,
 .skin-sample-bubble[data-ta-skin="liuli"].ta,
 .skin-sample-bubble[data-me-skin="zheguang"].me,
@@ -2703,7 +2703,8 @@
   justify-content: center;
   align-items: center;
   text-align: center;
-  min-width: 88px;
+  box-sizing: border-box;
+  width: 100px;
   min-height: 30px;
-  padding: 0 18px;
+  padding: 0 12px;
 }
