@@ -1,6 +1,21 @@
 /* 消息气泡设置（view-bubbles）专用样式：位置/侧切换 + 茶话会式分类样张网格。
    样张本身的皮肤样式在 bubble-preview.css（由茶话会样式表生成）。配色全走 panel.css 变量。 */
 
+/* ── 页面内小提示：建议只给闲聊换气泡 ── */
+.bubble-tip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--mint);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.bubble-tip b { flex: none; color: var(--mint-deep); font-weight: 600; }
+
 /* ── 顶部两层切换：位置（闲聊 / 聊天 / Code 页）与哪一侧（我发的 / 伙伴发的） ── */
 .bubble-pickers {
   display: flex;
