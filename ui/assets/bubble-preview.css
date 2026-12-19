@@ -2721,3 +2721,25 @@
 .skin-sample-bubble[data-ta-skin="zhubei"].ta::before {
   box-sizing: border-box;
 }
+
+/* 样张光效额外加宽：两个字「来啦」在 48px 高的壳里太方，拉成小胶囊并水平居中。 */
+.skin-sample-bubble[data-me-skin="liuli"].me,
+.skin-sample-bubble[data-ta-skin="liuli"].ta,
+.skin-sample-bubble[data-me-skin="zheguang"].me,
+.skin-sample-bubble[data-ta-skin="zheguang"].ta,
+.skin-sample-bubble[data-me-skin="xinghe"].me,
+.skin-sample-bubble[data-ta-skin="xinghe"].ta,
+.skin-sample-bubble[data-me-skin="jinbo"].me,
+.skin-sample-bubble[data-ta-skin="jinbo"].ta,
+.skin-sample-bubble[data-me-skin="jiguang"].me,
+.skin-sample-bubble[data-ta-skin="jiguang"].ta,
+.skin-sample-bubble[data-me-skin="liuying"].me,
+.skin-sample-bubble[data-ta-skin="liuying"].ta,
+.skin-sample-bubble[data-me-skin="zhubei"].me,
+.skin-sample-bubble[data-ta-skin="zhubei"].ta {
+  min-width: 104px;
+  align-items: center;
+  text-align: center;
+  padding-left: 16px;
+  padding-right: 16px;
+}
