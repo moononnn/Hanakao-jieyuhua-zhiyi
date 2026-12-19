@@ -112,26 +112,35 @@
   };
 
   function decorateReactions() {
-    // 菜单里的选项文字 → 图
-    var spans = document.querySelectorAll('[class*="_menuEmoji_"]');
-    for (var i = 0; i < spans.length; i++) {
-      var sp = spans[i];
-      var token = (sp.textContent || '').trim();
-      if (token.indexOf('zy:') !== 0 || sp.getAttribute('data-zy-rx') === '1') continue;
-      var url = reactionUrl(token);
-      if (!url) continue;
-      sp.setAttribute('data-zy-rx', '1');
-      sp.style.width = '24px'; sp.style.height = '24px';
-      sp.innerHTML = '<img src="' + url + '" alt="" style="width:24px;height:24px;object-fit:contain;display:block">';
-      // 按组控制列数：投喂一行 8，其余 9 列两行
-      try {
-        var holder = sp.closest('[style*="--menu-choice-columns"]');
-        if (holder) {
-          var group = token.split(':')[1];
-          holder.style.setProperty('--menu-choice-columns', group === 'f' ? '8' : '9');
-        }
-      } catch (e) { /* ignore */ }
-    }
+    // 菜单选项：我们 hook 的 visual 是纯文本短码，React 直接写成文本节点 —— 把短码文本换成图
+    try {
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+      var textNodes = [];
+      var tn;
+      while ((tn = walker.nextNode())) {
+        var v = (tn.nodeValue || '').trim();
+        if (/^zy:[fto]:[a-z]+$/.test(v)) textNodes.push(tn);
+      }
+      for (var i = 0; i < textNodes.length; i++) {
+        var node = textNodes[i];
+        var t = (node.nodeValue || '').trim();
+        var url = reactionUrl(t);
+        if (!url) continue;
+        var parent = node.parentElement;
+        if (!parent || parent.getAttribute('data-zy-rx') === '1') continue;
+        parent.setAttribute('data-zy-rx', '1');
+        var img = document.createElement('img');
+        img.src = url; img.alt = ''; img.draggable = false;
+        img.style.width = '22px'; img.style.height = '22px'; img.style.objectFit = 'contain'; img.style.display = 'block';
+        node.nodeValue = '';
+        parent.insertBefore(img, parent.firstChild);
+        // 按组控制列数：投喂一行 8，其余 9 列两行
+        try {
+          var holder = parent.closest('[style*="--menu-choice-columns"]');
+          if (holder) holder.style.setProperty('--menu-choice-columns', t.split(':')[1] === 'f' ? '8' : '9');
+        } catch (e) { /* ignore */ }
+      }
+    } catch (e) { /* ignore */ }
     // 消息下面的回应徽章 → 图
     var badges = document.querySelectorAll('[data-reaction-badge]');
     for (var j = 0; j < badges.length; j++) {
@@ -141,7 +150,11 @@
       var burl = reactionUrl(bt);
       if (!burl) continue;
       b.setAttribute('data-zy-rx', '1');
-      b.innerHTML = '<img src="' + burl + '" alt="' + bt + '" style="width:1.25em;height:1.25em;object-fit:contain;display:block">';
+      b.innerHTML = '';
+      var bi = document.createElement('img');
+      bi.src = burl; bi.alt = bt; bi.draggable = false;
+      bi.style.width = '1.25em'; bi.style.height = '1.25em'; bi.style.objectFit = 'contain'; bi.style.display = 'block';
+      b.appendChild(bi);
     }
   }
 
