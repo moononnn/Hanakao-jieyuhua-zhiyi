@@ -961,9 +961,12 @@ html.zy-never.ta { --water-unit: .134 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -1008,7 +1011,10 @@ html.zy-never.ta::before {
   position: absolute !important;
   /* 比原来铺得更宽一点，扫光能走到气泡两端；边缘用柔和的径向遮罩淡出，
      不再用胶囊圆角裁切，所以扫到末尾不会亮出一个圆弧再消失。 */
-  inset: calc(42 * var(--water-unit) * 1px) calc(54 * var(--water-unit) * 1px) !important;
+  top: calc(42 * var(--water-unit) * 1px) !important;
+  right: calc(54 * var(--water-unit) * 1px) !important;
+  bottom: calc(42 * var(--water-unit) * 1px) !important;
+  left: calc(54 * var(--water-unit) * 1px) !important;
   width: auto !important;
   height: auto !important;
   border-radius: 0 !important;
@@ -1197,9 +1203,12 @@ html.zy-never.ta { --water-unit: .095 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -1294,10 +1303,13 @@ html.zy-never.ta {
 ) {
   display: block !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -1 !important;
   pointer-events: none !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-width: 3px !important;
   border-image-repeat: stretch !important;
@@ -1331,7 +1343,10 @@ html[data-zy-casual-me="xinghe"] [data-chat-surface-pane="casual"] [data-bubble]
 html[data-zy-casual-ta="xinghe"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(30 * var(--water-unit) * 1px) calc(105 * var(--water-unit) * 1px) !important;
+  top: calc(30 * var(--water-unit) * 1px) !important;
+  right: calc(105 * var(--water-unit) * 1px) !important;
+  bottom: calc(30 * var(--water-unit) * 1px) !important;
+  left: calc(105 * var(--water-unit) * 1px) !important;
   border-radius: 999px !important;
   background:
     radial-gradient(circle at 20% 30%, rgba(255, 247, 213, var(--xinghe-a)) 0 1.2px, rgba(255, 247, 213, 0) 2.9px) 0 0 / 47px 37px,
@@ -1375,7 +1390,10 @@ html[data-zy-casual-me="jinbo"] [data-chat-surface-pane="casual"] [data-bubble] 
 html[data-zy-casual-ta="jinbo"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(14 * var(--water-unit) * 1px) calc(64 * var(--water-unit) * 1px) !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: calc(64 * var(--water-unit) * 1px) !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: calc(64 * var(--water-unit) * 1px) !important;
   border-radius: 999px !important;
   mix-blend-mode: normal !important;
   background:
@@ -1416,7 +1434,10 @@ html[data-zy-casual-me="jiguang"] [data-chat-surface-pane="casual"] [data-bubble
 html[data-zy-casual-ta="jiguang"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"])::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(16 * var(--water-unit) * 1px) !important;
+  top: calc(16 * var(--water-unit) * 1px) !important;
+  right: calc(16 * var(--water-unit) * 1px) !important;
+  bottom: calc(16 * var(--water-unit) * 1px) !important;
+  left: calc(16 * var(--water-unit) * 1px) !important;
   border-radius: calc(92 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
   background: url("zhiyi-bubbles/light-bubbles/jiguang-ribbons.webp") 0 0 / 100% 100% no-repeat !important;
@@ -1536,9 +1557,12 @@ html.zy-never.ta { --water-unit: .12 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -1607,7 +1631,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   html.zy-never.me,
   html.zy-never.ta
 )::after {
-  inset: calc(25 * var(--water-unit) * 1px) calc(76 * var(--water-unit) * 1px) calc(29 * var(--water-unit) * 1px) !important;
+  top: calc(25 * var(--water-unit) * 1px) !important;
+  right: calc(76 * var(--water-unit) * 1px) !important;
+  bottom: calc(29 * var(--water-unit) * 1px) !important;
+  left: calc(76 * var(--water-unit) * 1px) !important;
   border-radius: calc(72 * var(--water-unit) * 1px) !important;
   mix-blend-mode: screen !important;
   background-image:
@@ -1691,7 +1718,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 ) {
   display: block !important;
   position: absolute !important;
-  inset: calc(14 * var(--water-unit) * 1px) 0 !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   z-index: -1 !important;
   pointer-events: none !important;
@@ -1713,7 +1743,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   html.zy-never.me,
   html.zy-never.ta
 )::after {
-  inset: calc(14 * var(--water-unit) * 1px) 0 !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
   background:
@@ -2065,10 +2098,13 @@ html.zy-never:is(html[data-zy-casual-ta="ill-fox"] [data-chat-surface-pane="casu
 ):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
   pointer-events: none !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-width:
     calc(var(--ill-top) * var(--ill-unit) * 1px)
@@ -2619,7 +2655,7 @@ html.zy-never, html.zy-never { --art-unit: .10 !important; }
 
 :is(html[data-zy-casual-me^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"], html[data-zy-casual-ta^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]), html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio)).bubble.ill-tight { --art-unit: .11 !important; padding: max(12px, calc(var(--art-text-top) * .76)) 12px max(12px, calc(var(--art-text-bottom) * .8)) !important; min-inline-size: calc((var(--art-l) + var(--art-r)) * var(--art-unit) * 1px + 4px) !important; }
 
-:is(html[data-zy-casual-me^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"], html[data-zy-casual-ta^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]), html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before { content: "" !important; position: absolute !important; inset: 0 !important; display: block !important; pointer-events: none !important; z-index: -2 !important; background: transparent !important; border-style: solid !important; border-color: transparent !important; border-width: calc(var(--art-t) * var(--art-unit) * 1px) calc(var(--art-r) * var(--art-unit) * 1px) calc(var(--art-b) * var(--art-unit) * 1px) calc(var(--art-l) * var(--art-unit) * 1px) !important; border-image-source: var(--art-base) !important; border-image-slice: var(--art-slices) fill !important; border-image-width: 1 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
+:is(html[data-zy-casual-me^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"], html[data-zy-casual-ta^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]), html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before { content: "" !important; position: absolute !important; inset: 0 !important; display: block !important; pointer-events: none !important; z-index: -2 !important; background: transparent !important; border-style: solid !important; border-width: 24px !important; border-color: transparent !important; border-width: calc(var(--art-t) * var(--art-unit) * 1px) calc(var(--art-r) * var(--art-unit) * 1px) calc(var(--art-b) * var(--art-unit) * 1px) calc(var(--art-l) * var(--art-unit) * 1px) !important; border-image-source: var(--art-base) !important; border-image-slice: var(--art-slices) fill !important; border-image-width: 1 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
 
 :is(html[data-zy-casual-me^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubbleUser_"], html[data-zy-casual-ta^="art-"] [data-chat-surface-pane="casual"] [data-bubble] > [class*="_bubble_"]:not([class*="_bubbleUser_"]), html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::after { content: "" !important; position: absolute !important; display: block !important; pointer-events: none !important; z-index: -1 !important; top: var(--art-corner-top) !important; right: var(--art-corner-right) !important; bottom: var(--art-corner-bottom) !important; left: var(--art-corner-left) !important; width: calc((var(--art-w) + 48) * var(--art-unit) * 1px) !important; height: calc((var(--art-h) + 48) * var(--art-unit) * 1px) !important; background: var(--art-frame, var(--art-motion)) center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
 
@@ -3621,9 +3657,12 @@ html.zy-never.ta { --water-unit: .134 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -3668,7 +3707,10 @@ html.zy-never.ta::before {
   position: absolute !important;
   /* 比原来铺得更宽一点，扫光能走到气泡两端；边缘用柔和的径向遮罩淡出，
      不再用胶囊圆角裁切，所以扫到末尾不会亮出一个圆弧再消失。 */
-  inset: calc(42 * var(--water-unit) * 1px) calc(54 * var(--water-unit) * 1px) !important;
+  top: calc(42 * var(--water-unit) * 1px) !important;
+  right: calc(54 * var(--water-unit) * 1px) !important;
+  bottom: calc(42 * var(--water-unit) * 1px) !important;
+  left: calc(54 * var(--water-unit) * 1px) !important;
   width: auto !important;
   height: auto !important;
   border-radius: 0 !important;
@@ -3857,9 +3899,12 @@ html.zy-never.ta { --water-unit: .095 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -3954,10 +3999,13 @@ html.zy-never.ta {
 ) {
   display: block !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -1 !important;
   pointer-events: none !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-width: 3px !important;
   border-image-repeat: stretch !important;
@@ -3991,7 +4039,10 @@ html[data-zy-chat-me="xinghe"] [data-card-instance-id="card:home-chat"] [data-us
 html[data-zy-chat-ta="xinghe"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(30 * var(--water-unit) * 1px) calc(105 * var(--water-unit) * 1px) !important;
+  top: calc(30 * var(--water-unit) * 1px) !important;
+  right: calc(105 * var(--water-unit) * 1px) !important;
+  bottom: calc(30 * var(--water-unit) * 1px) !important;
+  left: calc(105 * var(--water-unit) * 1px) !important;
   border-radius: 999px !important;
   background:
     radial-gradient(circle at 20% 30%, rgba(255, 247, 213, var(--xinghe-a)) 0 1.2px, rgba(255, 247, 213, 0) 2.9px) 0 0 / 47px 37px,
@@ -4035,7 +4086,10 @@ html[data-zy-chat-me="jinbo"] [data-card-instance-id="card:home-chat"] [data-use
 html[data-zy-chat-ta="jinbo"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(14 * var(--water-unit) * 1px) calc(64 * var(--water-unit) * 1px) !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: calc(64 * var(--water-unit) * 1px) !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: calc(64 * var(--water-unit) * 1px) !important;
   border-radius: 999px !important;
   mix-blend-mode: normal !important;
   background:
@@ -4076,7 +4130,10 @@ html[data-zy-chat-me="jiguang"] [data-card-instance-id="card:home-chat"] [data-u
 html[data-zy-chat-ta="jiguang"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(16 * var(--water-unit) * 1px) !important;
+  top: calc(16 * var(--water-unit) * 1px) !important;
+  right: calc(16 * var(--water-unit) * 1px) !important;
+  bottom: calc(16 * var(--water-unit) * 1px) !important;
+  left: calc(16 * var(--water-unit) * 1px) !important;
   border-radius: calc(92 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
   background: url("zhiyi-bubbles/light-bubbles/jiguang-ribbons.webp") 0 0 / 100% 100% no-repeat !important;
@@ -4196,9 +4253,12 @@ html.zy-never.ta { --water-unit: .12 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -4267,7 +4327,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   html.zy-never.me,
   html.zy-never.ta
 )::after {
-  inset: calc(25 * var(--water-unit) * 1px) calc(76 * var(--water-unit) * 1px) calc(29 * var(--water-unit) * 1px) !important;
+  top: calc(25 * var(--water-unit) * 1px) !important;
+  right: calc(76 * var(--water-unit) * 1px) !important;
+  bottom: calc(29 * var(--water-unit) * 1px) !important;
+  left: calc(76 * var(--water-unit) * 1px) !important;
   border-radius: calc(72 * var(--water-unit) * 1px) !important;
   mix-blend-mode: screen !important;
   background-image:
@@ -4351,7 +4414,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 ) {
   display: block !important;
   position: absolute !important;
-  inset: calc(14 * var(--water-unit) * 1px) 0 !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   z-index: -1 !important;
   pointer-events: none !important;
@@ -4373,7 +4439,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   html.zy-never.me,
   html.zy-never.ta
 )::after {
-  inset: calc(14 * var(--water-unit) * 1px) 0 !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
   background:
@@ -4725,10 +4794,13 @@ html.zy-never:is(html[data-zy-chat-ta="ill-fox"] [data-card-instance-id="card:ho
 ):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
   pointer-events: none !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-width:
     calc(var(--ill-top) * var(--ill-unit) * 1px)
@@ -5279,7 +5351,7 @@ html.zy-never, html.zy-never { --art-unit: .10 !important; }
 
 :is(html[data-zy-chat-me^="art-"] [data-card-instance-id="card:home-chat"] [data-user-bubble], html[data-zy-chat-ta^="art-"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio)).bubble.ill-tight { --art-unit: .11 !important; padding: max(12px, calc(var(--art-text-top) * .76)) 12px max(12px, calc(var(--art-text-bottom) * .8)) !important; min-inline-size: calc((var(--art-l) + var(--art-r)) * var(--art-unit) * 1px + 4px) !important; }
 
-:is(html[data-zy-chat-me^="art-"] [data-card-instance-id="card:home-chat"] [data-user-bubble], html[data-zy-chat-ta^="art-"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before { content: "" !important; position: absolute !important; inset: 0 !important; display: block !important; pointer-events: none !important; z-index: -2 !important; background: transparent !important; border-style: solid !important; border-color: transparent !important; border-width: calc(var(--art-t) * var(--art-unit) * 1px) calc(var(--art-r) * var(--art-unit) * 1px) calc(var(--art-b) * var(--art-unit) * 1px) calc(var(--art-l) * var(--art-unit) * 1px) !important; border-image-source: var(--art-base) !important; border-image-slice: var(--art-slices) fill !important; border-image-width: 1 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
+:is(html[data-zy-chat-me^="art-"] [data-card-instance-id="card:home-chat"] [data-user-bubble], html[data-zy-chat-ta^="art-"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before { content: "" !important; position: absolute !important; inset: 0 !important; display: block !important; pointer-events: none !important; z-index: -2 !important; background: transparent !important; border-style: solid !important; border-width: 24px !important; border-color: transparent !important; border-width: calc(var(--art-t) * var(--art-unit) * 1px) calc(var(--art-r) * var(--art-unit) * 1px) calc(var(--art-b) * var(--art-unit) * 1px) calc(var(--art-l) * var(--art-unit) * 1px) !important; border-image-source: var(--art-base) !important; border-image-slice: var(--art-slices) fill !important; border-image-width: 1 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
 
 :is(html[data-zy-chat-me^="art-"] [data-card-instance-id="card:home-chat"] [data-user-bubble], html[data-zy-chat-ta^="art-"] [data-card-instance-id="card:home-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::after { content: "" !important; position: absolute !important; display: block !important; pointer-events: none !important; z-index: -1 !important; top: var(--art-corner-top) !important; right: var(--art-corner-right) !important; bottom: var(--art-corner-bottom) !important; left: var(--art-corner-left) !important; width: calc((var(--art-w) + 48) * var(--art-unit) * 1px) !important; height: calc((var(--art-h) + 48) * var(--art-unit) * 1px) !important; background: var(--art-frame, var(--art-motion)) center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
 
@@ -6281,9 +6353,12 @@ html.zy-never.ta { --water-unit: .134 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -6328,7 +6403,10 @@ html.zy-never.ta::before {
   position: absolute !important;
   /* 比原来铺得更宽一点，扫光能走到气泡两端；边缘用柔和的径向遮罩淡出，
      不再用胶囊圆角裁切，所以扫到末尾不会亮出一个圆弧再消失。 */
-  inset: calc(42 * var(--water-unit) * 1px) calc(54 * var(--water-unit) * 1px) !important;
+  top: calc(42 * var(--water-unit) * 1px) !important;
+  right: calc(54 * var(--water-unit) * 1px) !important;
+  bottom: calc(42 * var(--water-unit) * 1px) !important;
+  left: calc(54 * var(--water-unit) * 1px) !important;
   width: auto !important;
   height: auto !important;
   border-radius: 0 !important;
@@ -6517,9 +6595,12 @@ html.zy-never.ta { --water-unit: .095 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -6614,10 +6695,13 @@ html.zy-never.ta {
 ) {
   display: block !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -1 !important;
   pointer-events: none !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-width: 3px !important;
   border-image-repeat: stretch !important;
@@ -6651,7 +6735,10 @@ html[data-zy-code-me="xinghe"] [data-card-instance-id="card:code-chat"] [data-us
 html[data-zy-code-ta="xinghe"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(30 * var(--water-unit) * 1px) calc(105 * var(--water-unit) * 1px) !important;
+  top: calc(30 * var(--water-unit) * 1px) !important;
+  right: calc(105 * var(--water-unit) * 1px) !important;
+  bottom: calc(30 * var(--water-unit) * 1px) !important;
+  left: calc(105 * var(--water-unit) * 1px) !important;
   border-radius: 999px !important;
   background:
     radial-gradient(circle at 20% 30%, rgba(255, 247, 213, var(--xinghe-a)) 0 1.2px, rgba(255, 247, 213, 0) 2.9px) 0 0 / 47px 37px,
@@ -6695,7 +6782,10 @@ html[data-zy-code-me="jinbo"] [data-card-instance-id="card:code-chat"] [data-use
 html[data-zy-code-ta="jinbo"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(14 * var(--water-unit) * 1px) calc(64 * var(--water-unit) * 1px) !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: calc(64 * var(--water-unit) * 1px) !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: calc(64 * var(--water-unit) * 1px) !important;
   border-radius: 999px !important;
   mix-blend-mode: normal !important;
   background:
@@ -6736,7 +6826,10 @@ html[data-zy-code-me="jiguang"] [data-card-instance-id="card:code-chat"] [data-u
 html[data-zy-code-ta="jiguang"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content::after,
 html.zy-never.me::after,
 html.zy-never.ta::after {
-  inset: calc(16 * var(--water-unit) * 1px) !important;
+  top: calc(16 * var(--water-unit) * 1px) !important;
+  right: calc(16 * var(--water-unit) * 1px) !important;
+  bottom: calc(16 * var(--water-unit) * 1px) !important;
+  left: calc(16 * var(--water-unit) * 1px) !important;
   border-radius: calc(92 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
   background: url("zhiyi-bubbles/light-bubbles/jiguang-ribbons.webp") 0 0 / 100% 100% no-repeat !important;
@@ -6856,9 +6949,12 @@ html.zy-never.ta { --water-unit: .12 !important; }
 )::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-image-repeat: stretch !important;
   pointer-events: none !important;
@@ -6927,7 +7023,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   html.zy-never.me,
   html.zy-never.ta
 )::after {
-  inset: calc(25 * var(--water-unit) * 1px) calc(76 * var(--water-unit) * 1px) calc(29 * var(--water-unit) * 1px) !important;
+  top: calc(25 * var(--water-unit) * 1px) !important;
+  right: calc(76 * var(--water-unit) * 1px) !important;
+  bottom: calc(29 * var(--water-unit) * 1px) !important;
+  left: calc(76 * var(--water-unit) * 1px) !important;
   border-radius: calc(72 * var(--water-unit) * 1px) !important;
   mix-blend-mode: screen !important;
   background-image:
@@ -7011,7 +7110,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
 ) {
   display: block !important;
   position: absolute !important;
-  inset: calc(14 * var(--water-unit) * 1px) 0 !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   z-index: -1 !important;
   pointer-events: none !important;
@@ -7033,7 +7135,10 @@ html.zy-never.ta::before { border-image-source: url("zhiyi-bubbles/light-bubbles
   html.zy-never.me,
   html.zy-never.ta
 )::after {
-  inset: calc(14 * var(--water-unit) * 1px) 0 !important;
+  top: calc(14 * var(--water-unit) * 1px) !important;
+  right: 0 !important;
+  bottom: calc(14 * var(--water-unit) * 1px) !important;
+  left: 0 !important;
   border-radius: calc(112 * var(--water-unit) * 1px) !important;
   mix-blend-mode: normal !important;
   background:
@@ -7385,10 +7490,13 @@ html.zy-never:is(html[data-zy-code-ta="ill-fox"] [data-card-instance-id="card:co
 ):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before {
   content: "" !important;
   position: absolute !important;
-  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: -2 !important;
   pointer-events: none !important;
-  border-style: solid !important;
+  border-style: solid !important; border-width: 24px !important;
   border-color: transparent !important;
   border-width:
     calc(var(--ill-top) * var(--ill-unit) * 1px)
@@ -7939,7 +8047,7 @@ html.zy-never, html.zy-never { --art-unit: .10 !important; }
 
 :is(html[data-zy-code-me^="art-"] [data-card-instance-id="card:code-chat"] [data-user-bubble], html[data-zy-code-ta^="art-"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio)).bubble.ill-tight { --art-unit: .11 !important; padding: max(12px, calc(var(--art-text-top) * .76)) 12px max(12px, calc(var(--art-text-bottom) * .8)) !important; min-inline-size: calc((var(--art-l) + var(--art-r)) * var(--art-unit) * 1px + 4px) !important; }
 
-:is(html[data-zy-code-me^="art-"] [data-card-instance-id="card:code-chat"] [data-user-bubble], html[data-zy-code-ta^="art-"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before { content: "" !important; position: absolute !important; inset: 0 !important; display: block !important; pointer-events: none !important; z-index: -2 !important; background: transparent !important; border-style: solid !important; border-color: transparent !important; border-width: calc(var(--art-t) * var(--art-unit) * 1px) calc(var(--art-r) * var(--art-unit) * 1px) calc(var(--art-b) * var(--art-unit) * 1px) calc(var(--art-l) * var(--art-unit) * 1px) !important; border-image-source: var(--art-base) !important; border-image-slice: var(--art-slices) fill !important; border-image-width: 1 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
+:is(html[data-zy-code-me^="art-"] [data-card-instance-id="card:code-chat"] [data-user-bubble], html[data-zy-code-ta^="art-"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before { content: "" !important; position: absolute !important; inset: 0 !important; display: block !important; pointer-events: none !important; z-index: -2 !important; background: transparent !important; border-style: solid !important; border-width: 24px !important; border-color: transparent !important; border-width: calc(var(--art-t) * var(--art-unit) * 1px) calc(var(--art-r) * var(--art-unit) * 1px) calc(var(--art-b) * var(--art-unit) * 1px) calc(var(--art-l) * var(--art-unit) * 1px) !important; border-image-source: var(--art-base) !important; border-image-slice: var(--art-slices) fill !important; border-image-width: 1 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
 
 :is(html[data-zy-code-me^="art-"] [data-card-instance-id="card:code-chat"] [data-user-bubble], html[data-zy-code-ta^="art-"] [data-card-instance-id="card:code-chat"] [class*="_messageAssistant_"] .md-content, html.zy-never.me, html.zy-never.ta):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::after { content: "" !important; position: absolute !important; display: block !important; pointer-events: none !important; z-index: -1 !important; top: var(--art-corner-top) !important; right: var(--art-corner-right) !important; bottom: var(--art-corner-bottom) !important; left: var(--art-corner-left) !important; width: calc((var(--art-w) + 48) * var(--art-unit) * 1px) !important; height: calc((var(--art-h) + 48) * var(--art-unit) * 1px) !important; background: var(--art-frame, var(--art-motion)) center / 100% 100% no-repeat !important; border: 0 !important; border-radius: 0 !important; transform: scaleX(var(--art-flip)) !important; animation: none !important; box-shadow: none !important; filter: none !important; }
 

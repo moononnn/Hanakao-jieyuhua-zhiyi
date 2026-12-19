@@ -939,7 +939,10 @@
 )::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -2;
   border-style: solid;
   border-color: transparent;
@@ -986,7 +989,10 @@
   position: absolute;
   /* 比原来铺得更宽一点，扫光能走到气泡两端；边缘用柔和的径向遮罩淡出，
      不再用胶囊圆角裁切，所以扫到末尾不会亮出一个圆弧再消失。 */
-  inset: calc(42 * var(--water-unit) * 1px) calc(54 * var(--water-unit) * 1px);
+  top: calc(42 * var(--water-unit) * 1px);
+  right: calc(54 * var(--water-unit) * 1px);
+  bottom: calc(42 * var(--water-unit) * 1px);
+  left: calc(54 * var(--water-unit) * 1px);
   width: auto;
   height: auto;
   border-radius: 0;
@@ -1175,7 +1181,10 @@
 )::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -2;
   border-style: solid;
   border-color: transparent;
@@ -1272,7 +1281,10 @@
 ) {
   display: block;
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -1;
   pointer-events: none;
   border-style: solid;
@@ -1309,7 +1321,10 @@
 [data-ta-skin="xinghe"] .row.ta .bubble::after,
 .skin-sample-bubble[data-me-skin="xinghe"].me::after,
 .skin-sample-bubble[data-ta-skin="xinghe"].ta::after {
-  inset: calc(30 * var(--water-unit) * 1px) calc(105 * var(--water-unit) * 1px);
+  top: calc(30 * var(--water-unit) * 1px);
+  right: calc(105 * var(--water-unit) * 1px);
+  bottom: calc(30 * var(--water-unit) * 1px);
+  left: calc(105 * var(--water-unit) * 1px);
   border-radius: 999px;
   background:
     radial-gradient(circle at 20% 30%, rgba(255, 247, 213, var(--xinghe-a)) 0 1.2px, rgba(255, 247, 213, 0) 2.9px) 0 0 / 47px 37px,
@@ -1353,7 +1368,10 @@
 [data-ta-skin="jinbo"] .row.ta .bubble::after,
 .skin-sample-bubble[data-me-skin="jinbo"].me::after,
 .skin-sample-bubble[data-ta-skin="jinbo"].ta::after {
-  inset: calc(14 * var(--water-unit) * 1px) calc(64 * var(--water-unit) * 1px);
+  top: calc(14 * var(--water-unit) * 1px);
+  right: calc(64 * var(--water-unit) * 1px);
+  bottom: calc(14 * var(--water-unit) * 1px);
+  left: calc(64 * var(--water-unit) * 1px);
   border-radius: 999px;
   mix-blend-mode: normal;
   background:
@@ -1394,7 +1412,10 @@
 [data-ta-skin="jiguang"] .row.ta .bubble::after,
 .skin-sample-bubble[data-me-skin="jiguang"].me::after,
 .skin-sample-bubble[data-ta-skin="jiguang"].ta::after {
-  inset: calc(16 * var(--water-unit) * 1px);
+  top: calc(16 * var(--water-unit) * 1px);
+  right: calc(16 * var(--water-unit) * 1px);
+  bottom: calc(16 * var(--water-unit) * 1px);
+  left: calc(16 * var(--water-unit) * 1px);
   border-radius: calc(92 * var(--water-unit) * 1px);
   mix-blend-mode: normal;
   background: url("bubble-art/light-bubbles/jiguang-ribbons.webp") 0 0 / 100% 100% no-repeat;
@@ -1514,7 +1535,10 @@
 )::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -2;
   border-style: solid;
   border-color: transparent;
@@ -1585,7 +1609,10 @@
   .skin-sample-bubble[data-me-skin="liuying"].me,
   .skin-sample-bubble[data-ta-skin="liuying"].ta
 )::after {
-  inset: calc(25 * var(--water-unit) * 1px) calc(76 * var(--water-unit) * 1px) calc(29 * var(--water-unit) * 1px);
+  top: calc(25 * var(--water-unit) * 1px);
+  right: calc(76 * var(--water-unit) * 1px);
+  bottom: calc(29 * var(--water-unit) * 1px);
+  left: calc(76 * var(--water-unit) * 1px);
   border-radius: calc(72 * var(--water-unit) * 1px);
   mix-blend-mode: screen;
   background-image:
@@ -1669,7 +1696,10 @@
 ) {
   display: block;
   position: absolute;
-  inset: calc(14 * var(--water-unit) * 1px) 0;
+  top: calc(14 * var(--water-unit) * 1px);
+  right: 0;
+  bottom: calc(14 * var(--water-unit) * 1px);
+  left: 0;
   border-radius: calc(112 * var(--water-unit) * 1px);
   z-index: -1;
   pointer-events: none;
@@ -1691,7 +1721,10 @@
   .skin-sample-bubble[data-me-skin="zhubei"].me,
   .skin-sample-bubble[data-ta-skin="zhubei"].ta
 )::after {
-  inset: calc(14 * var(--water-unit) * 1px) 0;
+  top: calc(14 * var(--water-unit) * 1px);
+  right: 0;
+  bottom: calc(14 * var(--water-unit) * 1px);
+  left: 0;
   border-radius: calc(112 * var(--water-unit) * 1px);
   mix-blend-mode: normal;
   background:
@@ -2043,7 +2076,10 @@
 ):not(.voice-transcript, .is-recalled, :has(.sticker, video, audio))::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: -2;
   pointer-events: none;
   border-style: solid;

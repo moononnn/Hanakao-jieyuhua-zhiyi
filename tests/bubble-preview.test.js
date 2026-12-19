@@ -32,3 +32,12 @@ test('设置页用样张网格，不再用原来的下拉', () => {
   assert.ok(picker.includes('skin-sample-bubble'));
   assert.ok(picker.includes('taSkin') && picker.includes('meSkin'));
 });
+
+test('渲染层 CSS：不用 inset 简写，九宫格壳的 ::before 带显式 border-width', () => {
+  const host = fs.readFileSync(path.join(appRoot, 'assets/bubbles-host.css'), 'utf8');
+  for (const text of [css, host]) {
+    assert.ok(!/^[ \t]*inset:/m.test(text));
+  }
+  assert.ok(host.includes('border-style: solid !important; border-width: 24px !important;'));
+  assert.ok(host.includes('top: 0 !important;'));
+});
