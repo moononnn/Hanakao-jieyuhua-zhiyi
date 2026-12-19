@@ -15,7 +15,9 @@ if (view) {
   const detailEl = view.querySelector('.skin-detail');
   const reactionButtons = [...view.querySelectorAll('[data-reaction-mode]')];
   const reactionStatus = view.querySelector('#reaction-status');
+  const reactionThemeButtons = [...view.querySelectorAll('[data-reaction-theme]')];
   let reactionMode = 'off';
+  let reactionTheme = 'teacup';
 
   let skins = [];
   let groups = [];
@@ -190,21 +192,25 @@ if (view) {
 
   function paintReaction() {
     for (const btn of reactionButtons) btn.setAttribute('aria-pressed', String(btn.dataset.reactionMode === reactionMode));
+    for (const btn of reactionThemeButtons) btn.setAttribute('aria-pressed', String(btn.dataset.reactionTheme === reactionTheme));
   }
-  async function saveReaction(mode) {
-    if (mode === reactionMode) return;
-    reactionMode = mode;
+  async function saveReaction(patch) {
+    if (patch.mode !== undefined && patch.mode === reactionMode) return;
+    if (patch.moodTheme !== undefined && patch.moodTheme === reactionTheme) return;
+    if (patch.mode !== undefined) reactionMode = patch.mode;
+    if (patch.moodTheme !== undefined) reactionTheme = patch.moodTheme;
     paintReaction();
     if (reactionStatus) reactionStatus.textContent = '正在保存…';
     try {
       const response = await hana.api.fetch('/reaction-mode', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify(patch),
       });
       const payload = await response.json();
       if (!response.ok || !payload || payload.ok !== true) throw new Error('没保存上');
-      reactionMode = payload.reactionMode || mode;
+      if (payload.reactionMode) reactionMode = payload.reactionMode;
+      if (payload.reactionTheme) reactionTheme = payload.reactionTheme;
       paintReaction();
       if (reactionStatus) reactionStatus.textContent = reactionMode === 'off' ? '已改回原样，窗口里几秒内生效。' : '已保存，闲聊里几秒内生效。';
     } catch {
@@ -212,7 +218,10 @@ if (view) {
     }
   }
   for (const btn of reactionButtons) {
-    btn.addEventListener('click', () => void saveReaction(btn.dataset.reactionMode || 'off'));
+    btn.addEventListener('click', () => void saveReaction({ mode: btn.dataset.reactionMode || 'off' }));
+  }
+  for (const btn of reactionThemeButtons) {
+    btn.addEventListener('click', () => void saveReaction({ moodTheme: btn.dataset.reactionTheme || 'teacup' }));
   }
 
   async function load(silent) {
@@ -227,6 +236,7 @@ if (view) {
         : [...new Set(skins.map((skin) => skin.group))].map((id) => ({ id, label: id }));
       config = data.config || null;
       reactionMode = data.reactionMode === 'replace' || data.reactionMode === 'both' ? data.reactionMode : 'off';
+      reactionTheme = data.reactionTheme === 'oc' ? 'oc' : 'teacup';
       paintReaction();
       paintAll();
       if (!silent) setStatus('');

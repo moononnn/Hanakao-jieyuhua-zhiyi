@@ -210,8 +210,12 @@ const CARD_FALLBACK_TOOL = "jiegehua_zhiyi_native_fallback";
 const APP_ROOT = path.dirname(fileURLToPath(import.meta.url));
 // 闲聊右键回应（茶话会图）：off 不改 / replace 替掉 emoji 行 / both 保留 emoji 再加一组
 const REACTION_MODE_KEY = "reactionMenuMode";
+const REACTION_THEME_KEY = "reactionMoodTheme";
 function normalizeReactionMode(value) {
   return value === "replace" || value === "both" ? value : "off";
+}
+function normalizeReactionTheme(value) {
+  return value === "oc" ? "oc" : "teacup";
 }
 
 // 朗读合成：页面与传音樱共用同一条路，定位失败就报，不静默改念另一句。
@@ -3336,6 +3340,7 @@ activeFusionServiceDispose = disposeFusionService;
       ok: true,
       config: normalizeBubbleConfig(await sdk.storage.global.get(BUBBLE_CONFIG_KEY, null)),
       reactionMode: normalizeReactionMode(await sdk.storage.global.get(REACTION_MODE_KEY, 'off')),
+      reactionTheme: normalizeReactionTheme(await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup')),
       skins: BUBBLE_SKINS,
       surfaces: BUBBLE_SURFACES,
       sides: BUBBLE_SIDES,
@@ -3345,9 +3350,11 @@ activeFusionServiceDispose = disposeFusionService;
     app.post("/reaction-mode", async (c) => {
       let body;
       try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没读懂这次提交。" }, 400); }
-      const mode = normalizeReactionMode(body && body.mode);
+      const mode = normalizeReactionMode(body && body.mode !== undefined ? body.mode : await sdk.storage.global.get(REACTION_MODE_KEY, 'off'));
+      const theme = normalizeReactionTheme(body && body.moodTheme !== undefined ? body.moodTheme : await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup'));
       await sdk.storage.global.set(REACTION_MODE_KEY, mode);
-      return c.json({ ok: true, reactionMode: mode });
+      await sdk.storage.global.set(REACTION_THEME_KEY, theme);
+      return c.json({ ok: true, reactionMode: mode, reactionTheme: theme });
     });
     // 设置页样张的素材走 ui/assets/bubble-art/（跟样式表同一目录，随 ui 静态资源加载）；
     // 不能写绝对 /api/apps/.../routes/... 的 URL：那些请求不带 iframe 的 appSurfaceSession 头，宿主会当未授权拒掉
@@ -3365,6 +3372,7 @@ activeFusionServiceDispose = disposeFusionService;
         ok: true,
         config: normalizeBubbleConfig(await sdk.storage.global.get(BUBBLE_CONFIG_KEY, null)),
         reactionMode: normalizeReactionMode(await sdk.storage.global.get(REACTION_MODE_KEY, 'off')),
+        reactionTheme: normalizeReactionTheme(await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup')),
       });
     });
     app.get("/bubble-status", (c) => c.json({ ok: true, ...bubbleInstaller.state(), runtimeHits: bubbleRuntimeHits }));

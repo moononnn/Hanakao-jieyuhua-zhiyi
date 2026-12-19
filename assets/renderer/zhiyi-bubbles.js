@@ -61,6 +61,8 @@
   // 回应存的是短码（zy:f:coffee / zy:t:happy / zy:o:happy）；宿主右键菜单里那排选项的文字
   // 和消息下方的回应徽章，都由本脚本的 MutationObserver 换成对应图。
   var REACTION_MODE = 'off';
+  var REACTION_THEME = 'teacup';
+  function applyReactionTheme(theme) { REACTION_THEME = theme === 'oc' ? 'oc' : 'teacup'; }
   var REACTION_BASE = (function () {
     try {
       var s = document.currentScript && document.currentScript.src;
@@ -91,7 +93,7 @@
         })
       } };
     }
-    return [row('投喂', 'f', FOOD), row('茶杯表情', 't', MOODS), row('小圆子表情', 'o', MOODS)];
+    return [row('投喂', 'f', FOOD), REACTION_THEME === 'oc' ? row('小圆子表情', 'o', MOODS) : row('茶杯表情', 't', MOODS)];
   }
 
   window.__zyReactions = {
@@ -160,7 +162,7 @@
         cache: 'no-store'
       });
     }).then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (data) { if (data && data.ok) { applyConfig(data.config || {}); applyReactionMode(data.reactionMode); decorateReactions(); } })
+      .then(function (data) { if (data && data.ok) { applyConfig(data.config || {}); applyReactionMode(data.reactionMode); applyReactionTheme(data.reactionTheme); decorateReactions(); } })
       .catch(function () {});
   }
 
