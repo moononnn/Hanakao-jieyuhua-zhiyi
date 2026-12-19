@@ -10,9 +10,10 @@ const css = fs.readFileSync(path.join(appRoot, 'ui/assets/bubble-preview.css'), 
 const panel = fs.readFileSync(path.join(appRoot, 'ui/panel.html'), 'utf8');
 const picker = fs.readFileSync(path.join(appRoot, 'ui/assets/bubble-panel.js'), 'utf8');
 
-test('预览样式：素材全走 bubble-art 路由，没有残留相对路径', () => {
-  assert.ok(css.includes('/api/apps/jiegehua-zhiyi/routes/bubble-art/illustrated-bubbles/'));
-  assert.ok(css.includes('/api/apps/jiegehua-zhiyi/routes/bubble-art/light-bubbles/'));
+test('预览样式：素材走同目录的 bubble-art/，不带 /api 绝对地址', () => {
+  assert.ok(css.includes('url("bubble-art/illustrated-bubbles/'));
+  assert.ok(css.includes('url("bubble-art/light-bubbles/'));
+  assert.ok(!/url\("\/(?:api|assets)/.test(css));
   assert.ok(!/url\("(?:illustrated|light)-bubbles\//.test(css));
 });
 

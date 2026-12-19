@@ -1,0 +1,512 @@
+[
+  {
+    "name": "rabbit",
+    "id": "art-rabbit",
+    "size": [
+      768,
+      436
+    ],
+    "slices": [
+      218,
+      340,
+      145,
+      145
+    ],
+    "anchor": "tr",
+    "corner": [
+      340,
+      218
+    ],
+    "raster": [
+      194,
+      133
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 177,
+      "0.15": 305
+    },
+    "changedPixels": 305,
+    "sourceSha256": "bc524378fb758ab8b667b669fb1899db0fa4e94b6fc4a1ee458bf2ef4936bfed"
+  },
+  {
+    "name": "capybara",
+    "id": "art-capybara",
+    "size": [
+      768,
+      434
+    ],
+    "slices": [
+      205,
+      320,
+      116,
+      145
+    ],
+    "anchor": "tr",
+    "corner": [
+      320,
+      205
+    ],
+    "raster": [
+      184,
+      127
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 52,
+      "0.15": 82
+    },
+    "changedPixels": 82,
+    "sourceSha256": "16996de1089150eeb8a5d8c551013d340dc3a43f67fd68543622532fb3d963eb"
+  },
+  {
+    "name": "jellyfish",
+    "id": "art-jellyfish",
+    "size": [
+      768,
+      440
+    ],
+    "slices": [
+      270,
+      310,
+      150,
+      145
+    ],
+    "anchor": "tr",
+    "corner": [
+      310,
+      270
+    ],
+    "raster": [
+      179,
+      159
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 111,
+      "0.15": 198
+    },
+    "changedPixels": 198,
+    "sourceSha256": "46e3301c439af416821e9a66fbbbc0d21dcfb3c9119d90d7a53ad8065f8ed1d9"
+  },
+  {
+    "name": "chick",
+    "id": "art-chick",
+    "size": [
+      768,
+      443
+    ],
+    "slices": [
+      205,
+      320,
+      117,
+      145
+    ],
+    "anchor": "tr",
+    "corner": [
+      320,
+      205
+    ],
+    "raster": [
+      184,
+      127
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 91,
+      "0.15": 150
+    },
+    "changedPixels": 150,
+    "sourceSha256": "8f7ed04b9fdc40f3210082eb248924cecb28ea7f874402859595a88cbb01f369"
+  },
+  {
+    "name": "cloud",
+    "id": "art-cloud",
+    "size": [
+      768,
+      312
+    ],
+    "slices": [
+      112,
+      205,
+      115,
+      205
+    ],
+    "anchor": "br",
+    "corner": [
+      205,
+      115
+    ],
+    "raster": [
+      127,
+      82
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 38,
+      "0.15": 68
+    },
+    "changedPixels": 68,
+    "sourceSha256": "c3becc764026d4b68fc8166cd7155893111a7ef48bc1938ab6f4eec580541400"
+  },
+  {
+    "name": "letter",
+    "id": "art-letter",
+    "size": [
+      768,
+      239
+    ],
+    "slices": [
+      90,
+      150,
+      84,
+      155
+    ],
+    "anchor": "tl",
+    "corner": [
+      155,
+      90
+    ],
+    "raster": [
+      102,
+      69
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 38,
+      "0.15": 72
+    },
+    "changedPixels": 72,
+    "sourceSha256": "c7c89902149ab909939c231e5ce8fa894e3e92717f8e081940bc790ea059f9ce"
+  },
+  {
+    "name": "pixel",
+    "id": "art-pixel",
+    "size": [
+      768,
+      189
+    ],
+    "slices": [
+      52,
+      175,
+      67,
+      105
+    ],
+    "anchor": "br",
+    "corner": [
+      175,
+      67
+    ],
+    "raster": [
+      112,
+      58
+    ],
+    "frames": 31,
+    "changedByUnit": {
+      "0.11": 42,
+      "0.15": 62
+    },
+    "changedPixels": 62,
+    "sourceSha256": "dc8d4c27cc75122fe4d5b820d749e129cc4551ab35570410dfe48177cf8d848b"
+  },
+  {
+    "name": "aquarium",
+    "id": "art-aquarium",
+    "size": [
+      768,
+      189
+    ],
+    "slices": [
+      52,
+      180,
+      69,
+      135
+    ],
+    "anchor": "br",
+    "corner": [
+      180,
+      69
+    ],
+    "raster": [
+      114,
+      59
+    ],
+    "frames": 33,
+    "changedByUnit": {
+      "0.11": 29,
+      "0.15": 53
+    },
+    "changedPixels": 53,
+    "sourceSha256": "6773fc14e020570dbca5cdfb549290b9b098d876a7bb58d0631f42abf14770a0"
+  },
+  {
+    "name": "mossdeer",
+    "id": "art-mossdeer",
+    "size": [
+      768,
+      244
+    ],
+    "slices": [
+      120,
+      150,
+      70,
+      120
+    ],
+    "anchor": "tr",
+    "corner": [
+      150,
+      120
+    ],
+    "raster": [
+      99,
+      84
+    ],
+    "frames": 43,
+    "changedByUnit": {
+      "0.11": 62,
+      "0.15": 114
+    },
+    "changedPixels": 114,
+    "sourceSha256": "974ca82cb0b26b7af7b87743b61b08fad367b32aa1f142e50ac7eadff7bbc827"
+  },
+  {
+    "name": "paperduck",
+    "id": "art-paperduck",
+    "size": [
+      768,
+      234
+    ],
+    "slices": [
+      70,
+      180,
+      105,
+      130
+    ],
+    "anchor": "br",
+    "corner": [
+      180,
+      105
+    ],
+    "raster": [
+      114,
+      77
+    ],
+    "frames": 43,
+    "changedByUnit": {
+      "0.11": 43,
+      "0.15": 80
+    },
+    "changedPixels": 80,
+    "sourceSha256": "6919f7fdce778c79f0295c2524368f29e5ec3c9eb96c8cba7d15b9ec2aa1cadd"
+  },
+  {
+    "name": "patchbear",
+    "id": "art-patchbear",
+    "size": [
+      768,
+      324
+    ],
+    "slices": [
+      120,
+      125,
+      184,
+      205
+    ],
+    "anchor": "bl",
+    "corner": [
+      205,
+      184
+    ],
+    "raster": [
+      127,
+      116
+    ],
+    "frames": 38,
+    "changedByUnit": {
+      "0.11": 73,
+      "0.15": 133
+    },
+    "changedPixels": 133,
+    "sourceSha256": "be7ed5a82831bf249571c7f6f0c4bcbc3694fdf10d0cdf2eaea3ccb93f0b7ec4"
+  },
+  {
+    "name": "pixelcat",
+    "id": "art-pixelcat",
+    "size": [
+      768,
+      297
+    ],
+    "slices": [
+      45,
+      165,
+      135,
+      45
+    ],
+    "anchor": "br",
+    "corner": [
+      165,
+      135
+    ],
+    "raster": [
+      107,
+      92
+    ],
+    "frames": 45,
+    "changedByUnit": {
+      "0.11": 24,
+      "0.15": 52
+    },
+    "changedPixels": 52,
+    "sourceSha256": "cd3d853c472614f850b572922f219e078e9e9bfb7771cd9c62ab411c1469a60d"
+  },
+  {
+    "name": "silldaisy",
+    "id": "art-silldaisy",
+    "size": [
+      768,
+      256
+    ],
+    "slices": [
+      78,
+      136,
+      166,
+      110
+    ],
+    "anchor": "br",
+    "corner": [
+      136,
+      166
+    ],
+    "raster": [
+      92,
+      107
+    ],
+    "frames": 43,
+    "changedByUnit": {
+      "0.11": 53,
+      "0.15": 98
+    },
+    "changedPixels": 98,
+    "sourceSha256": "4bc07743aed46b84b42a17621382abda98a79fb42360d5e9274b4ecc0c47d3bf"
+  },
+  {
+    "name": "lilybird",
+    "id": "art-lilybird",
+    "size": [
+      768,
+      336
+    ],
+    "slices": [
+      152,
+      150,
+      158,
+      150
+    ],
+    "anchor": "br",
+    "corner": [
+      150,
+      158
+    ],
+    "raster": [
+      99,
+      103
+    ],
+    "frames": 43,
+    "changedByUnit": {
+      "0.11": 39,
+      "0.15": 67
+    },
+    "changedPixels": 67,
+    "sourceSha256": "25e1e5f0d8b9d0a334986012cb9745cd0c9db26add025738d1c8e95d7ba5dd3c"
+  },
+  {
+    "name": "mintlime",
+    "id": "art-mintlime",
+    "size": [
+      768,
+      280
+    ],
+    "slices": [
+      128,
+      130,
+      142,
+      140
+    ],
+    "anchor": "br",
+    "corner": [
+      130,
+      142
+    ],
+    "raster": [
+      89,
+      95
+    ],
+    "frames": 43,
+    "changedByUnit": {
+      "0.11": 41,
+      "0.15": 76
+    },
+    "changedPixels": 76,
+    "sourceSha256": "bbd297e7f77bdc587a13771351799c9f049f8fd3ec0510a2a7a7d625faa63099"
+  },
+  {
+    "name": "mintchime",
+    "id": "art-mintchime",
+    "size": [
+      768,
+      256
+    ],
+    "slices": [
+      144,
+      130,
+      106,
+      112
+    ],
+    "anchor": "tr",
+    "corner": [
+      130,
+      144
+    ],
+    "raster": [
+      89,
+      96
+    ],
+    "frames": 42,
+    "changedByUnit": {
+      "0.11": 22,
+      "0.15": 42
+    },
+    "changedPixels": 42,
+    "sourceSha256": "890064491b543c2eaddafa65e2defc5f3bc7bc2d4a454576ed2874899c8886aa"
+  },
+  {
+    "name": "crochetflower",
+    "id": "art-crochetflower",
+    "size": [
+      768,
+      256
+    ],
+    "slices": [
+      108,
+      165,
+      138,
+      115
+    ],
+    "anchor": "br",
+    "corner": [
+      165,
+      138
+    ],
+    "raster": [
+      107,
+      93
+    ],
+    "frames": 43,
+    "changedByUnit": {
+      "0.11": 54,
+      "0.15": 98
+    },
+    "changedPixels": 98,
+    "sourceSha256": "4539166292db9f37bdcb67022ad54a71cfb2b8a0f8c44aa02cd5d9f683c0e33f"
+  }
+]
