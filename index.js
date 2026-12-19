@@ -11,6 +11,7 @@ import { registerFusionService } from "./lib/fusion-service.js";
 import { createBallBridge, RECOMMEND_POLL_MS } from "./lib/ball-bridge.js";
 import { createCardAskRegistry } from "./lib/card-handoff.js";
 import { appendAskGuidance } from "./lib/ask-guidance.js";
+import { injectCasualReactionGuidance } from "./lib/casual-reaction-guidance.js";
 // 「活干完帮我关」的守门人：采样在 lib/idle-watch.js，判定在 lib/sleep-guard.js。
 import { armSleepGuard, cancelSleepGuard, clearSleepGuardWarning, describeBannerText, describeSleepGuard, isRealEnabled, readSleepGuard, readSleepGuardConfig, readSleepTimeline, restoreSleepGuard, saveSleepGuardConfig, setActivityLedger, setRealEnabled } from "./lib/sleep-guard.js";
 // 开发期只读探针：连续拍忙闲快照，肉眼对时间线用。
@@ -773,6 +774,9 @@ export default defineApp(async (sdk) => {
     }
   }
   const askEnabledAtLoad = normalizeAskConfig(configCache.get("askConfig")?.value).enabled;  await sdk.logger.info("Ask card registration decided at load", { enabled: askEnabledAtLoad });
+  // 右键回应设置：先补一份内存快照，闲聊请求里的提示词引导每轮直接用。
+  refreshConfigInBackground(REACTION_MODE_KEY, "off");
+  refreshConfigInBackground(REACTION_THEME_KEY, "teacup");
   await sdk.hooks.onDecision("agent/before-start", async (invocation) => {
     // 子代理会话整条跳过：不注入、不记账、不预检。
     if (isSubagentHook(invocation)) return undefined;
@@ -871,8 +875,17 @@ export default defineApp(async (sdk) => {
   await sdk.hooks.onDecision("provider/before-request", async (invocation) => {
     const payload = invocation?.payload;
     if (!payload || typeof payload !== "object") return undefined;
-    const cleaned = stripSummaryFromPayload(payload);
-    return cleaned === payload ? undefined : { payload: cleaned };
+    let next = stripSummaryFromPayload(payload);
+    // 闲聊里开了右键贴表情时，给模型补一份 emoji 编码 ↔ 茶话会图 的说明；关掉就不注。
+    const reactionMode = normalizeReactionMode(peekConfig(REACTION_MODE_KEY, "off"));
+    if (reactionMode !== "off") {
+      try {
+        next = injectCasualReactionGuidance(next, normalizeReactionTheme(peekConfig(REACTION_THEME_KEY, "teacup")));
+      } catch (error) {
+        safeLog.warn(`茶话会贴表情引导注入失败：${String(error?.message || error).slice(0, 120)}`);
+      }
+    }
+    return next === payload ? undefined : { payload: next };
   });
   async function readSummaryConfig() {
     if (!summaryConfigCache) {
@@ -3354,6 +3367,8 @@ activeFusionServiceDispose = disposeFusionService;
       const theme = normalizeReactionTheme(body && body.moodTheme !== undefined ? body.moodTheme : await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup'));
       await sdk.storage.global.set(REACTION_MODE_KEY, mode);
       await sdk.storage.global.set(REACTION_THEME_KEY, theme);
+      configCache.set(REACTION_MODE_KEY, { at: Date.now(), value: mode });
+      configCache.set(REACTION_THEME_KEY, { at: Date.now(), value: theme });
       return c.json({ ok: true, reactionMode: mode, reactionTheme: theme });
     });
     // 设置页样张的素材走 ui/assets/bubble-art/（跟样式表同一目录，随 ui 静态资源加载）；
