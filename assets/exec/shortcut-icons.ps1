@@ -50,14 +50,22 @@ function Get-Places {
   $commonDesktop = ''
   try { $desktop = [Environment]::GetFolderPath('Desktop') } catch { $desktop = '' }
   try { $commonDesktop = [Environment]::GetFolderPath('CommonDesktopDirectory') } catch { $commonDesktop = '' }
+  # Derive AppData from the shell folders, not from $env:APPDATA:
+  # when the app spawns this helper the environment may be a stripped one.
+  $roaming = ''
+  $commonApp = ''
+  try { $roaming = [Environment]::GetFolderPath('ApplicationData') } catch { $roaming = '' }
+  try { $commonApp = [Environment]::GetFolderPath('CommonApplicationData') } catch { $commonApp = '' }
+  if ([string]::IsNullOrWhiteSpace($roaming)) { $roaming = [string]$env:APPDATA }
+  if ([string]::IsNullOrWhiteSpace($commonApp)) { $commonApp = [string]$env:ProgramData }
   $startUser = ''
   $startAll = ''
   $pinned = ''
-  if ($env:APPDATA) {
-    $startUser = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu'
-    $pinned = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+  if (-not [string]::IsNullOrWhiteSpace($roaming)) {
+    $startUser = Join-Path $roaming 'Microsoft\Windows\Start Menu'
+    $pinned = Join-Path $roaming 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
   }
-  if ($env:ProgramData) { $startAll = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu' }
+  if (-not [string]::IsNullOrWhiteSpace($commonApp)) { $startAll = Join-Path $commonApp 'Microsoft\Windows\Start Menu' }
   [void]$list.Add(@{ kind = 'desktop'; path = $desktop })
   [void]$list.Add(@{ kind = 'desktop'; path = $commonDesktop })
   [void]$list.Add(@{ kind = 'start'; path = $startUser })
@@ -105,14 +113,31 @@ function Get-HanaShortcuts {
   return @($found)
 }
 
-function Send-IconRefresh {
+function Send-IconRefresh($paths) {
   try {
     Add-Type -Namespace ZhiyiShell -Name Notify -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("shell32.dll")]
 public static extern void SHChangeNotify(int eventId, uint flags, System.IntPtr item1, System.IntPtr item2);
+[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern void SHChangeNotify(int eventId, uint flags, string item1, string item2);
 '@ -ErrorAction SilentlyContinue
-    # SHCNE_ASSOCCHANGED: tells Explorer to reload icon associations / thumbnails.
+    # One UPDATEITEM per touched shortcut, so Desktop / Start Menu drop their old icon right away.
+    foreach ($p in @($paths)) {
+      if ([string]::IsNullOrWhiteSpace($p)) { continue }
+      try { [ZhiyiShell.Notify]::SHChangeNotify(0x00002000, 0x0005, [string]$p, [string]$null) } catch { }
+    }
+    # SHCNE_ASSOCCHANGED: asks Explorer to reload icon associations / thumbnails.
     [ZhiyiShell.Notify]::SHChangeNotify(0x08000000, 0, [System.IntPtr]::Zero, [System.IntPtr]::Zero)
+  } catch { }
+  # Ask the shell icon cache to rebuild; hidden window, never a console flash.
+  try {
+    $win = ''
+    try { $win = [Environment]::GetFolderPath('Windows') } catch { $win = '' }
+    if ([string]::IsNullOrWhiteSpace($win)) { $win = [string]$env:WINDIR }
+    $ie4 = Join-Path $win 'System32\ie4uinit.exe'
+    if (-not [string]::IsNullOrWhiteSpace($win) -and (Test-Path -LiteralPath $ie4)) {
+      Start-Process -FilePath $ie4 -ArgumentList '-show' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
+    }
   } catch { }
 }
 
@@ -144,7 +169,7 @@ if ($Action -eq 'set' -or $Action -eq 'reset') {
       [void]$failed.Add(@{ path = $item.path; error = [string]$_.Exception.Message })
     }
   }
-  if ($changed.Count -gt 0) { Send-IconRefresh }
+  if ($changed.Count -gt 0) { Send-IconRefresh @($changed) }
   Write-JsonResult @{ ok = ($failed.Count -eq 0); changed = @($changed); failed = @($failed) }
   exit 0
 }

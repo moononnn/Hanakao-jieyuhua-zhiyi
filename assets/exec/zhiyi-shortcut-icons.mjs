@@ -107,16 +107,33 @@ function status() {
   };
 }
 
+function writeLastRun(dataDir, id, result) {
+  if (!dataDir) return;
+  try {
+    const dir = path.join(dataDir, "shortcut-icons");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "last-run.json"),
+      JSON.stringify({ at: new Date().toISOString(), id, result }, null, 2),
+      "utf8",
+    );
+  } catch { /* 日志写不上不影响换图标 */ }
+}
+
 function apply(id, dataDir) {
-  if (!IDS.includes(id)) return { ok: false, error: "unknown_icon" };
+  const finish = (result) => {
+    writeLastRun(dataDir, id, result);
+    return result;
+  };
+  if (!IDS.includes(id)) return finish({ ok: false, error: "unknown_icon" });
   let res;
   if (id === "orchid") {
     // 兰就是 HanaAgent.exe 自带的默认图标：直接把快捷方式指回 exe
     res = runPs("reset");
   } else {
     const src = path.join(ICON_DIR, `hana-${id}.ico`);
-    if (!fs.existsSync(src)) return { ok: false, error: "icon_file_missing" };
-    if (!dataDir) return { ok: false, error: "missing_data_dir" };
+    if (!fs.existsSync(src)) return finish({ ok: false, error: "icon_file_missing" });
+    if (!dataDir) return finish({ ok: false, error: "missing_data_dir" });
     const dir = path.join(dataDir, "shortcut-icons");
     fs.mkdirSync(dir, { recursive: true });
     const dst = path.join(dir, `hana-${id}.ico`);
@@ -124,15 +141,15 @@ function apply(id, dataDir) {
     res = runPs("set", { ZHIYI_SHORTCUT_ICON: dst });
   }
   if (!res.ok) {
-    return {
+    return finish({
       ok: false,
       error: res.error || "set_failed",
       failed: Array.isArray(res.failed) ? res.failed : [],
-    };
+    });
   }
   const st = status();
-  if (!st.ok) return { ok: false, error: st.error || "status_failed" };
-  return { ...st, ok: true, changed: Array.isArray(res.changed) ? res.changed.length : 0 };
+  if (!st.ok) return finish({ ok: false, error: st.error || "status_failed" });
+  return finish({ ...st, ok: true, changed: Array.isArray(res.changed) ? res.changed.length : 0 });
 }
 
 const opts = parseArgs(process.argv.slice(2));

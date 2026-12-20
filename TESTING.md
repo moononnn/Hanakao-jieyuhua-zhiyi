@@ -6,6 +6,7 @@
 - 自动：`node --check index.js / lib/shortcut-icons.js / ui/assets/shortcut-icons.js` 通过；`tests/shortcut-icons.test.js` 4 项（页面/路由接线、四款素材、测试根目录里 status → apply classic → apply orchid 全流程与回读 IconLocation、带权限子进程链路）+ `ui-consistency`、`dark-theme` 共 13 项通过。
 - 实机：helper status 读到 4 个真实快捷方式（桌面 1 / 开始菜单 1 / 任务栏 2，都是默认的兰）；未对真实快捷方式 apply。测试根目录的临时 `.lnk` 换 classic 后 IconLocation 指向数据目录下 `shortcut-icons/hana-classic.ico,0`，换 orchid 后回到 `HanaAgent.exe,0`。Windows PowerShell 5.1 回退跑过一次（加 `-OutputFormat Text` + `$ProgressPreference` 后输出干净）。Edge 无头看过快捷图标页面。已重载 App。
 - 未验证：真实快捷方式换图标后 Explorer / 任务栏的刷新速度；其他用户机器上 Hana 装在别处 / 同名不同路径的情况。
+- 同日修：空 `APPDATA` / `ProgramData` 环境下 status 也能找全 4 个（改走 `[Environment]::GetFolderPath`）；apply 重跑后 4 个快捷方式 .lnk 的 IconLocation 全为 `shortcut-icons/hana-bot.ico,0`；刷新改成逐项 UPDATEITEM + ASSOCCHANGED + `ie4uinit.exe -show`。`tests/shortcut-icons.test.js` 重跑通过。
 
 ## 2026-12-20 右键贴表情预览（未发布）
 
