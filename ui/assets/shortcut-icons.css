@@ -1,0 +1,72 @@
+/* 快捷图标设置（view-shortcut-icons）：四款 Hana 图标 + 一句找到几处快捷方式 */
+
+.shortcut-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.shortcut-icon-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+.shortcut-icon-tile:hover:not(:disabled) { border-color: var(--mint-deep); }
+.shortcut-icon-tile:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.shortcut-icon-tile:disabled { cursor: wait; }
+.shortcut-icon-tile.on {
+  border-color: var(--mint-deep);
+  background: var(--mint);
+  box-shadow: 0 0 0 2px rgba(71, 122, 102, .18);
+}
+.shortcut-icon-tile.on::after {
+  content: "✓";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--mint-deep);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(49, 120, 94, .18);
+}
+.shortcut-icon-tile img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  object-fit: contain;
+}
+.shortcut-icon-name {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.shortcut-icon-tile.on .shortcut-icon-name { color: var(--mint-deep); font-weight: 600; }
+.shortcut-icon-note {
+  margin: 12px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.shortcut-icon-note:empty { display: none; }
+
+@media (max-width: 560px) {
+  .shortcut-icon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shortcut-icon-tile img { width: 56px; height: 56px; border-radius: 12px; }
+}

@@ -1,6 +1,7 @@
 import { defineApp } from "./sdk/app-contract/server-client.js";
 import { BUBBLE_CONFIG_KEY, BUBBLE_GROUP_LABELS, BUBBLE_GROUPS, BUBBLE_SIDES, BUBBLE_SKINS, BUBBLE_SURFACES, normalizeBubbleConfig } from "./lib/bubble-skins.js";
 import { createBubbleInstaller } from "./lib/bubble-install.js";
+import { createShortcutIcons } from "./lib/shortcut-icons.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -3332,6 +3333,7 @@ activeFusionServiceDispose = disposeFusionService;
   const bubbleDisabledAtLoad = !!(await sdk.storage.global.get(BUBBLE_DISABLED_KEY, false));
   if (!bubbleDisabledAtLoad) bubbleInstaller.start();
   let bubbleRuntimeHits = 0;
+  const shortcutIcons = createShortcutIcons(sdk);
 
   await sdk.routes.register((app) => {
     // 任何路由抛出都换成 JSON + 一行日志。
@@ -3416,6 +3418,14 @@ activeFusionServiceDispose = disposeFusionService;
       await bubbleInstaller.selfHeal();
       const state = bubbleInstaller.state();
       return c.json({ ok: true, installed: state.ok === true, state, disabled: false });
+    });
+
+    // ─── 快捷图标：桌面 / 开始菜单 / 任务栏里的 Hana 快捷方式换成 Hana 自带那几款 ───
+    app.get("/shortcut-icons", async (c) => c.json(await shortcutIcons.status()));
+    app.post("/shortcut-icons/apply", async (c) => {
+      let body;
+      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没读懂这次提交。" }, 400); }
+      return c.json(await shortcutIcons.apply(body && body.id));
     });
 
     registerMarketRoutes(app, sdk, createMarketCatalog(sdk));

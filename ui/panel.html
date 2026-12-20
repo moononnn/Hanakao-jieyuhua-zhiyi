@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./assets/panel-layout.css">
   <link rel="stylesheet" href="./assets/bubble-preview.css">
   <link rel="stylesheet" href="./assets/bubble-panel.css">
+  <link rel="stylesheet" href="./assets/shortcut-icons.css">
   <link rel="stylesheet" href="./assets/market.css">
   <link rel="stylesheet" href="./assets/handbook.css">
   <script src="./assets/theme-follow.js"></script>
@@ -456,6 +457,27 @@
               <button type="button" class="model-test" id="bubble-mount-btn" disabled>正在查看…</button>
             </div>
             <p id="bubble-mount-status" class="ball-status" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+
+        <!-- 快捷图标：桌面 / 开始菜单 / 任务栏里的 Hana 快捷方式换成 Hana 自带那几款 -->
+        <section class="view" id="view-shortcut-icons" aria-labelledby="shortcut-icons-title">
+          <header class="view-head">
+            <h1 id="shortcut-icons-title">Hana 的快捷图标</h1>
+            <p>桌面、任务栏和开始菜单里那颗 Hana 图标，也能换成 Hana 自带的这几款。</p>
+          </header>
+
+          <section class="settings-section" aria-labelledby="shortcut-icons-pick-title">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">图</span>
+              <div>
+                <p class="eyebrow">外观</p>
+                <h2 id="shortcut-icons-pick-title">挑一款给快捷方式</h2>
+              </div>
+            </div>
+            <div class="shortcut-icon-grid" id="shortcut-icon-grid" role="group" aria-label="快捷图标"></div>
+            <p class="shortcut-icon-note" id="shortcut-icon-found"></p>
+            <p id="shortcut-icon-status" class="ball-status" role="status" aria-live="polite"></p>
           </section>
         </section>
 
@@ -1086,5 +1108,6 @@
   <script type="module" src="./assets/market.js"></script>
   <script type="module" src="./assets/handbook.js"></script>
   <script type="module" src="./assets/bubble-panel.js"></script>
+  <script type="module" src="./assets/shortcut-icons.js"></script>
 </body>
 </html>

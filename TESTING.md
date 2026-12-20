@@ -1,5 +1,12 @@
 # 测试
 
+## 2026-12-20 快捷图标（未发布）
+
+- 改动：`index.js`（`GET /shortcut-icons`、`POST /shortcut-icons/apply`）、`lib/shortcut-icons.js`、`assets/exec/zhiyi-shortcut-icons.mjs`、`assets/exec/shortcut-icons.ps1`、`ui/panel.html`、`ui/permission-panel.html`、`ui/assets/shortcut-icons.js` / `.css`、`ui/assets/shortcut-icons/`（四张 256px 预览 + 三张 ico）。
+- 自动：`node --check index.js / lib/shortcut-icons.js / ui/assets/shortcut-icons.js` 通过；`tests/shortcut-icons.test.js` 4 项（页面/路由接线、四款素材、测试根目录里 status → apply classic → apply orchid 全流程与回读 IconLocation、带权限子进程链路）+ `ui-consistency`、`dark-theme` 共 13 项通过。
+- 实机：helper status 读到 4 个真实快捷方式（桌面 1 / 开始菜单 1 / 任务栏 2，都是默认的兰）；未对真实快捷方式 apply。测试根目录的临时 `.lnk` 换 classic 后 IconLocation 指向数据目录下 `shortcut-icons/hana-classic.ico,0`，换 orchid 后回到 `HanaAgent.exe,0`。Windows PowerShell 5.1 回退跑过一次（加 `-OutputFormat Text` + `$ProgressPreference` 后输出干净）。Edge 无头看过快捷图标页面。已重载 App。
+- 未验证：真实快捷方式换图标后 Explorer / 任务栏的刷新速度；其他用户机器上 Hana 装在别处 / 同名不同路径的情况。
+
 ## 2026-12-20 右键贴表情预览（未发布）
 
 - 改动：`ui/panel.html`（`#reaction-preview` 容器）、`ui/assets/bubble-panel.js`（预览小图 + hover 大图浮层）、`ui/assets/bubble-panel.css`（预览网格与浮层）；`assets/reactions/` → `ui/assets/reactions/`，`assets/exec/zhiyi-bubble-install.mjs` 改读新路径。
