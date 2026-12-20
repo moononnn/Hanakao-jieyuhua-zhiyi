@@ -16,10 +16,107 @@ if (view) {
   const reactionButtons = [...view.querySelectorAll('[data-reaction-mode]')];
   const reactionStatus = view.querySelector('#reaction-status');
   const reactionThemeButtons = [...view.querySelectorAll('[data-reaction-theme]')];
-  const mountBtn = view.querySelector('#bubble-mount-btn');
-  const mountStatus = view.querySelector('#bubble-mount-status');
+  const reactionPreviewEl = view.querySelector('#reaction-preview');
   let reactionMode = 'off';
   let reactionTheme = 'teacup';
+  // 右键贴表情的图：投喂 8 张 + 一套 18 张情绪图。
+  // 顺序和名字跟 assets/renderer/zhiyi-bubbles.js 的 FOOD / MOODS 一致，右键菜单里那排就是这些。
+  const REACTION_FOOD = [['coffee', '咖啡'], ['tea', '茶'], ['lollipop', '棒棒糖'], ['boba', '奶茶'], ['cookie', '饼干'], ['cake', '蛋糕'], ['strawberry', '草莓'], ['chocolate', '巧克力']];
+  const REACTION_MOODS = [['happy', '开心'], ['love', '喜欢'], ['starry', '星星眼'], ['moved', '感动'], ['drool', '馋'], ['cuddle', '贴贴'], ['shy', '害羞'], ['proud', '得意'], ['giggle', '偷笑'], ['eyeroll', '翻白眼'], ['pout', '撇嘴'], ['speechless', '无语'], ['cracked', '裂开'], ['grumpy', '气鼓鼓'], ['sweat', '冒汗'], ['scared', '害怕'], ['guilty', '心虚'], ['confused', '疑惑']];
+
+  // 鼠标停在小图上，在光标边上浮出一张大图，底下带名字。
+  // 浮层挂在 body 上、fixed 定位，躲开面板和设置块的 overflow，贴边的位置也能露全。
+  const reactionHover = document.createElement('div');
+  reactionHover.className = 'reaction-hover-preview';
+  reactionHover.hidden = true;
+  const reactionHoverImg = document.createElement('img');
+  reactionHoverImg.alt = '';
+  const reactionHoverName = document.createElement('span');
+  reactionHover.append(reactionHoverImg, reactionHoverName);
+  document.body.appendChild(reactionHover);
+  let reactionHoverOwner = null;
+
+  function hideReactionHover() {
+    reactionHoverOwner = null;
+    reactionHover.hidden = true;
+    reactionHoverImg.removeAttribute('src');
+    reactionHoverName.textContent = '';
+  }
+
+  function placeReactionHover(event) {
+    const box = reactionHover.getBoundingClientRect();
+    const gap = 16;
+    let left = event.clientX + gap;
+    let top = event.clientY + gap;
+    // 碰边就翻到光标另一侧，别把浮层顶出窗口
+    if (left + box.width > window.innerWidth - 8) left = event.clientX - gap - box.width;
+    if (top + box.height > window.innerHeight - 8) top = event.clientY - gap - box.height;
+    reactionHover.style.left = `${Math.max(8, Math.round(left))}px`;
+    reactionHover.style.top = `${Math.max(8, Math.round(top))}px`;
+  }
+
+  function showReactionHover(img, event) {
+    const src = img.currentSrc || img.src;
+    if (!src) return;
+    if (reactionHoverOwner === img) return;
+    reactionHoverOwner = img;
+    reactionHoverImg.src = src;
+    reactionHoverName.textContent = img.alt || '';
+    reactionHover.hidden = false;
+    placeReactionHover(event);
+  }
+
+  function paintReactionPreview() {
+    if (!reactionPreviewEl) return;
+    hideReactionHover();
+    const themeName = reactionTheme === 'oc' ? '小圆子' : '茶杯';
+    const rows = [
+      ['food', '投喂', 'food', REACTION_FOOD],
+      ['mood', `情绪图·${themeName}`, reactionTheme === 'oc' ? 'oc' : 'teacup', REACTION_MOODS],
+    ];
+    reactionPreviewEl.replaceChildren();
+    for (const [kind, label, dir, items] of rows) {
+      const row = document.createElement('div');
+      row.className = 'reaction-preview-row';
+      row.dataset.reactionKind = kind;
+      const caption = document.createElement('span');
+      caption.className = 'reaction-preview-label';
+      caption.textContent = label;
+      const grid = document.createElement('div');
+      grid.className = 'reaction-preview-grid';
+      for (const [slug, name] of items) {
+        const img = document.createElement('img');
+        img.src = `./assets/reactions/${dir}/${slug}.png`;
+        img.alt = name;
+        img.draggable = false;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        grid.appendChild(img);
+      }
+      row.append(caption, grid);
+      reactionPreviewEl.appendChild(row);
+    }
+  }
+
+  if (reactionPreviewEl) {
+    reactionPreviewEl.addEventListener('mouseover', (event) => {
+      const img = event.target;
+      if (!img || img.tagName !== 'IMG') return;
+      showReactionHover(img, event);
+    });
+    reactionPreviewEl.addEventListener('mousemove', (event) => {
+      if (reactionHoverOwner) placeReactionHover(event);
+    });
+    reactionPreviewEl.addEventListener('mouseout', (event) => {
+      if (event.target === reactionHoverOwner) hideReactionHover();
+    });
+    // 滚动之后光标没动位，浮层留在原地反而误事，先收起来
+    window.addEventListener('scroll', hideReactionHover, true);
+    // 先把默认那套图摊开，数据回来后再按保存的主题重画
+    paintReactionPreview();
+  }
+  const mountBtn = view.querySelector('#bubble-mount-btn');
+  const mountStatus = view.querySelector('#bubble-mount-status');
   let mountInstalled = false;
   let mountBusy = false;
 
@@ -199,6 +296,7 @@ if (view) {
   function paintReaction() {
     for (const btn of reactionButtons) btn.setAttribute('aria-pressed', String(btn.dataset.reactionMode === reactionMode));
     for (const btn of reactionThemeButtons) btn.setAttribute('aria-pressed', String(btn.dataset.reactionTheme === reactionTheme));
+    paintReactionPreview();
   }
   async function saveReaction(patch) {
     if (patch.mode !== undefined && patch.mode === reactionMode) return;

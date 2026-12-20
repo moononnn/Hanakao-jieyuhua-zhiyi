@@ -220,6 +220,81 @@
 }
 .skin-detail b { flex: none; color: var(--mint-deep); font-weight: 600; }
 
+/* ── 右键贴表情的图：小图摊开，鼠标停上去在光标边上浮一张大的 ── */
+.reaction-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.reaction-preview:empty { display: none; }
+.reaction-preview-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.reaction-preview-label {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.reaction-preview-grid {
+  display: grid;
+  gap: 6px;
+}
+.reaction-preview-row[data-reaction-kind="food"] .reaction-preview-grid {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.reaction-preview-row[data-reaction-kind="mood"] .reaction-preview-grid {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.reaction-preview-grid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--surface);
+  object-fit: contain;
+  cursor: zoom-in;
+  transition: background 140ms ease;
+}
+.reaction-preview-grid img:hover { background: var(--mint); }
+
+/* 悬浮大图：挂 body、fixed 定位，不被面板的 overflow 裁掉 */
+.reaction-hover-preview {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 7px 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgba(45, 58, 53, .16);
+  pointer-events: none;
+}
+.reaction-hover-preview[hidden] { display: none; }
+.reaction-hover-preview img {
+  display: block;
+  width: 160px;
+  height: 160px;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.reaction-hover-preview span {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 @media (max-width: 760px) {
   .skin-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -227,6 +302,8 @@
   .skin-tab { gap: 3px; padding-inline: 3px; font-size: 12px; }
   .skin-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .skin-sample { height: 50px; }
+  .reaction-preview-row[data-reaction-kind="food"] .reaction-preview-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .reaction-preview-row[data-reaction-kind="mood"] .reaction-preview-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (max-width: 400px) {
   .skin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

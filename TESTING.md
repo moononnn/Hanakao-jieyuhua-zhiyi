@@ -1,5 +1,12 @@
 # 测试
 
+## 2026-12-20 右键贴表情预览（未发布）
+
+- 改动：`ui/panel.html`（`#reaction-preview` 容器）、`ui/assets/bubble-panel.js`（预览小图 + hover 大图浮层）、`ui/assets/bubble-panel.css`（预览网格与浮层）；`assets/reactions/` → `ui/assets/reactions/`，`assets/exec/zhiyi-bubble-install.mjs` 改读新路径。
+- 自动：`node --check ui/assets/bubble-panel.js` 通过；`tests/reaction-preview.test.js` 新 4 项（容器接入、两组名单与渲染层一致、44 张素材齐全且只一份、浮层挂 body / fixed / 滚动收起）+ `bubble-install`、`ui-consistency`、`bubble-preview`、`dark-theme` 共 25 项通过。
+- 界面：本地静态页 `python -m http.server`（已停）加浏览器实测，宽 1440：两排 26 张图排列整齐，鼠标停上去浮出 160px 大图与名字（奶茶 / 疑惑），切「小圆子」后 18 张换套，移出与滚动收起正常。
+- 未验证：Hana 宿主内真实面板的悬停手感；发布包与安装器路径尚未打包含入后复验。
+
 ## 2026-11-27 总览开关换拨杆 + 界面规范（0.5.1-dev.10，未发布）
 
 - 触发：作者关总览时发现开关是勾选框样式。核实结果：全站只有 `#summary-enabled` 一处把 `input[type=checkbox]` 当布尔开关，其余布尔开关是 `.zy-tg` 拨杆（概览 6 颗）或 `.segmented`「开／关」双按钮（9 处）。

@@ -49,6 +49,11 @@ test('气泡素材只留一份，安装器读 ui/assets/bubble-art', () => {
   assert.ok(fs.statSync(path.join(appRoot, 'ui', 'assets', 'bubble-art')).isDirectory());
 });
 
+test('贴表情素材只留一份，安装器读 ui/assets/reactions', () => {
+  assert.equal(fs.existsSync(path.join(appRoot, 'assets', 'reactions')), false);
+  assert.ok(fs.statSync(path.join(appRoot, 'ui', 'assets', 'reactions')).isDirectory());
+});
+
 test('安装器：check → install → check → 同大小改内容判不过 → uninstall 全清且还原宿主脚本', () => {
   const { home, renderer } = makeHome(BUNDLE);
   try {

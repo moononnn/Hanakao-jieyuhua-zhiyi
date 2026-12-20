@@ -6,7 +6,7 @@
 // 装什么：
 //   renderer/themes/zhiyi-bubbles.css          （气泡皮肤样式表，来自知意 assets/bubbles-host.css）
 //   renderer/themes/zhiyi-bubbles/…            （样式表引用的气泡素材，来自知意 ui/assets/bubble-art/）
-//   renderer/themes/zy-reactions/…             （右键贴表情的茶话会图，来自知意 assets/reactions/）
+//   renderer/themes/zy-reactions/…             （右键贴表情的茶话会图，来自知意 ui/assets/reactions/）
 //   renderer/modules/zhiyi-bubbles.js          （属性同步小脚本，来自知意 assets/renderer/zhiyi-bubbles.js）
 //   index.html / quick-chat.html 里各加一行 <link> 和一行 <script>（都带 data-zhiyi-bubbles="1" 标记）
 //   闲聊页的 VoiceCallStage-*.js 里给 fi(e,t,a) 包一层右键回应钩子（带 __zyFiOrig 标记，可还原）
@@ -23,10 +23,10 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, "..", "..");
 const srcCss = path.join(appRoot, "assets", "bubbles-host.css");
-// 气泡素材只有一份：设置页样张和安装器共用 ui/assets/bubble-art/，包里不再存两份
+// 气泡素材和贴表情素材都只有一份：设置页样张和安装器共用 ui/assets/ 里的那份，包里不再存两份
 const srcAssets = path.join(appRoot, "ui", "assets", "bubble-art");
 const srcScript = path.join(appRoot, "assets", "renderer", "zhiyi-bubbles.js");
-const srcReactions = path.join(appRoot, "assets", "reactions");
+const srcReactions = path.join(appRoot, "ui", "assets", "reactions");
 
 const CSS_NAME = "zhiyi-bubbles.css";
 const ASSET_DIR_NAME = "zhiyi-bubbles";
