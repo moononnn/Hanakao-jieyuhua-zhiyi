@@ -1,5 +1,15 @@
 /* 快捷图标设置（view-shortcut-icons）：四款 Hana 图标 + 一句找到几处快捷方式 */
 
+.shortcut-icon-tip {
+  margin: 12px 0 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--mint);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
 .shortcut-icon-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
