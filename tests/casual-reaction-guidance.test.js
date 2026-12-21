@@ -30,17 +30,18 @@ test("贴表情引导：普通 Code 请求不碰", () => {
   assert.equal(out, code);
 });
 
-test("贴表情引导：最后一条是工具结果时补一条用户消息在末尾；主题文案随设置换", () => {
+test("贴表情引导：最后一条是工具结果时接在工具结果后面，不另加用户消息以免工具循环停不下来；主题文案随设置换", () => {
   const body = {
     messages: [{ role: "system", content: "s" }, { role: "user", content: "hi" }, { role: "assistant", content: "" }, { role: "tool", content: "ok" }],
     tools: [{ name: "chat_react" }, { name: "chat_say" }],
   };
   const out = injectCasualReactionGuidance(body, "teacup");
-  assert.equal(out.messages.length, 5);
-  assert.equal(out.messages[4].role, "user");
-  assert.ok(out.messages[4].content.includes("茶杯"));
-  assert.ok(out.messages[4].content.includes("☕咖啡"));
-  assert.equal(out.messages[3].content, "ok");
+  assert.equal(out.messages.length, 4);
+  assert.equal(out.messages[3].role, "tool");
+  assert.ok(out.messages[3].content.startsWith("ok"));
+  assert.ok(out.messages[3].content.includes("茶杯"));
+  assert.ok(out.messages[3].content.includes("☕咖啡"));
+  assert.equal(body.messages[3].content, "ok");
 });
 
 test("贴表情引导：Anthropic 风格 content 数组追加文本块", () => {
@@ -55,7 +56,7 @@ test("贴表情引导：Anthropic 风格 content 数组追加文本块", () => {
   assert.ok(buildReactionGuidance("oc").includes("小圆子"));
 });
 
-test("贴表情引导：工具定义包在 request.request 里也认得到，最后一条是 assistant 时补一条用户消息", () => {
+test("贴表情引导：工具定义包在 request.request 里也认得到，最后一条是 assistant 时原样不动，不催出新一轮", () => {
   const body = {
     provider: "p",
     request: {
@@ -66,9 +67,7 @@ test("贴表情引导：工具定义包在 request.request 里也认得到，最
   };
   assert.equal(payloadHasCasualTools(body), true);
   const out = injectCasualReactionGuidance(body, "teacup");
-  assert.equal(out.request.messages.length, 3);
-  assert.equal(out.request.messages[2].role, "user");
-  assert.ok(out.request.messages[2].content.includes(REACTION_GUIDANCE_MARK));
+  assert.equal(out, body);
   assert.equal(body.request.messages.length, 2);
 });
 
