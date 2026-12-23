@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   fetchReleases,
   isNoiseRelease,
+  normalizeDigestRelease,
   normalizeRelease,
   normalizeVersion,
   parseReleaseBody,
@@ -284,4 +285,115 @@ test("抓取失败给的是人话，不是堆栈", async () => {
     network: { fetch: async () => ({ ok: false, status: 403 }) },
   };
   await assert.rejects(() => fetchReleases(limited), (err) => err instanceof Error && /次|额度|稍后/.test(err.message));
+});
+
+const DIGEST = {
+  schemaVersion: 1,
+  tag: "v1.6.74-beta",
+  version: "1.6.74-beta",
+  previousTag: "v1.6.60-beta",
+  summary: { zh: "这一版加了浮岛和批注。", en: "Adds floating island and annotations." },
+  items: [
+    {
+      id: "floating-island",
+      kind: "feature",
+      title: { zh: "顶部浮岛与屏幕批注", en: "Floating Island & Annotation" },
+      summary: { zh: "新增顶部浮岛。", en: "Adds floating island." },
+      details: [{ zh: "批注画笔可以穿透点击。", en: "Annotation brush is click-through." }],
+    },
+    {
+      id: "faster-search",
+      kind: "improvement",
+      title: { zh: "搜索更快", en: "Faster search" },
+      summary: { zh: "会话列表增量刷新。", en: "Incremental session refresh." },
+      details: [],
+    },
+    {
+      id: "install-crash",
+      kind: "fix",
+      title: { en: "Installer crash fix" },
+      summary: { en: "Fixes a Windows install crash." },
+      details: [],
+    },
+    {
+      id: "data-migration",
+      kind: "migration",
+      title: { zh: "本地数据版本升级到 3" },
+      summary: { zh: "升级前会先备份。" },
+      details: [],
+    },
+  ],
+  source: { releaseUrl: "https://github.com/liliMozi/openhanako/releases/tag/v1.6.74-beta" },
+};
+
+test("官方 digest 能压成内部形状：分节、并细节、拉出升级提示", () => {
+  const raw = { tag_name: "v1.6.74-beta", name: "HanaAgent 1.6.74-beta", published_at: "2026-12-17T10:47:28Z", html_url: "https://github.com/x" };
+  const out = normalizeDigestRelease(DIGEST, raw);
+  assert.equal(out.version, "1.6.74-beta");
+  assert.equal(out.baseVersion, "1.6.60-beta");
+  assert.equal(out.intro, "这一版加了浮岛和批注。");
+  assert.equal(out.url, DIGEST.source.releaseUrl);
+  assert.deepEqual(out.sections.map((s) => s.title), ["新功能与体验升级", "体验优化", "问题修复与稳定性"]);
+  const first = out.sections[0].groups[0].items[0];
+  assert.equal(first.id, "floating-island");
+  assert.equal(first.title, "顶部浮岛与屏幕批注");
+  assert.equal(first.detail, "新增顶部浮岛。 批注画笔可以穿透点击。");
+  // 只有英文的条目用英文顶上，不丢。
+  const fix = out.sections[2].groups[0].items[0];
+  assert.equal(fix.title, "Installer crash fix");
+  // migration 不占章节，收进升级提示。
+  assert.equal(out.itemCount, 3);
+  assert.deepEqual(out.upgradeNotes.map((n) => n.id), ["data-migration"]);
+  // 没有条目的 digest 返回 null，让上层退回 release 正文。
+  assert.equal(normalizeDigestRelease({ ...DIGEST, items: [] }, raw), null);
+});
+
+test("抓取优先用 digest，附件缺失或读不到就退回 release 正文", async () => {
+  const rawRelease = {
+    tag_name: "v1.6.74-beta",
+    name: "HanaAgent 1.6.74-beta",
+    body: pad(WITH_GROUPS.replace("1.5.48-beta", "1.6.74-beta")),
+    published_at: "2026-12-17T10:47:28Z",
+    assets: [{ id: 1001, name: "release-digest.v1.json" }],
+  };
+  const noAsset = {
+    tag_name: "v1.6.60-beta",
+    name: "HanaAgent 1.6.60-beta",
+    body: pad(WITH_GROUPS.replace("1.5.48-beta", "1.6.60-beta")),
+    published_at: "2026-12-08T21:13:18Z",
+    assets: [],
+  };
+  const brokenAsset = {
+    tag_name: "v1.6.51-beta",
+    name: "HanaAgent 1.6.51-beta",
+    body: pad(WITH_GROUPS.replace("1.5.48-beta", "1.6.51-beta")),
+    published_at: "2026-12-08T15:17:33Z",
+    assets: [{ id: 1002, name: "release-digest.v1.json" }],
+  };
+  const calls = [];
+  const sdk = {
+    network: {
+      fetch: async (url) => {
+        calls.push(url);
+        if (url.includes("/releases?per_page")) return { ok: true, status: 200, json: async () => [rawRelease, noAsset, brokenAsset] };
+        if (url.endsWith("/releases/assets/1001")) {
+          return { ok: true, status: 200, json: async () => ({ ...DIGEST, items: DIGEST.items.slice(0, 1) }) };
+        }
+        if (url.endsWith("/releases/assets/1002")) return { ok: false, status: 404 };
+        return { ok: false, status: 404 };
+      },
+    },
+  };
+  const out = await fetchReleases(sdk);
+  assert.deepEqual(out.map((r) => r.tag), ["v1.6.74-beta", "v1.6.60-beta", "v1.6.51-beta"]);
+  // 有 digest 的走 digest：摘要和条目都来自附件。
+  assert.equal(out[0].intro, "这一版加了浮岛和批注。");
+  assert.equal(out[0].itemCount, 1);
+  assert.equal(out[0].sections[0].groups[0].items[0].id, "floating-island");
+  // 没附件、附件 404 的都退回正文解析，不能整份列表跟着失败。
+  assert.equal(out[1].sections[0].title, "Features · 新功能与改进");
+  assert.ok(out[1].itemCount > 0);
+  assert.equal(out[2].sections[0].title, "Features · 新功能与改进");
+  // 附件只走 api.github.com 的资产地址，不直接用 github.com 下载域。
+  assert.ok(calls.some((u) => u === "https://api.github.com/repos/liliMozi/openhanako/releases/assets/1001"));
 });
