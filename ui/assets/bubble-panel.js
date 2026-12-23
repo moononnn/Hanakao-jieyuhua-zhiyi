@@ -13,6 +13,10 @@ if (view) {
   const subTabsEl = view.querySelector('.skin-subtabs');
   const gridEl = view.querySelector('.skin-grid');
   const detailEl = view.querySelector('.skin-detail');
+  const followBtn = view.querySelector('#bubble-follow');
+  const followStatus = view.querySelector('#bubble-follow-status');
+  const followNote = view.querySelector('#bubble-follow-note');
+  const sideTabsEl = view.querySelector('#bubble-side-tabs');
   const reactionButtons = [...view.querySelectorAll('[data-reaction-mode]')];
   const reactionStatus = view.querySelector('#reaction-status');
   const reactionThemeButtons = [...view.querySelectorAll('[data-reaction-theme]')];
@@ -123,6 +127,7 @@ if (view) {
   let skins = [];
   let groups = [];
   let config = null;
+  let followChahuahui = false;
   let activeSurface = surfaceButtons[0]?.dataset.bubbleSurface || 'casual';
   let activeSide = 'me';
   let activeGroup = null; // null = 跟着这一格正在用的那款走
@@ -145,6 +150,27 @@ if (view) {
       const now = btn.querySelector('.bubble-side-now');
       if (now) now.textContent = (config && findSkin(config[activeSurface]?.[side])?.label) || '原样';
     }
+  }
+
+  function paintFollow() {
+    if (followBtn) {
+      followBtn.classList.toggle('on', followChahuahui);
+      followBtn.setAttribute('aria-checked', String(followChahuahui));
+    }
+    const linkedCasual = followChahuahui && activeSurface === 'casual';
+    if (followNote) {
+      followNote.hidden = !linkedCasual;
+      if (linkedCasual) {
+        const meLabel = findSkin(config?.casual?.me)?.label || '原样';
+        const taLabel = findSkin(config?.casual?.ta)?.label || '原样';
+        followNote.textContent = `现在闲聊跟着茶话会走：你那一侧和伙伴那一侧都用茶话会此刻穿的。要换就去茶话会换；这儿手挑的「${meLabel}」「${taLabel}」留着，关掉开关就回来。`;
+      }
+    }
+    if (sideTabsEl) sideTabsEl.hidden = linkedCasual;
+    if (tabsEl) tabsEl.hidden = linkedCasual;
+    if (subTabsEl) subTabsEl.hidden = linkedCasual;
+    if (gridEl) gridEl.hidden = linkedCasual;
+    if (detailEl) detailEl.hidden = linkedCasual;
   }
 
   function makeTab(className, label, count, pressed, onClick) {
@@ -261,10 +287,12 @@ if (view) {
   function paintAll() {
     paintPickers();
     paintGallery();
+    paintFollow();
   }
 
   function choose(skin) {
     if (!config) return;
+    if (followChahuahui && activeSurface === 'casual') return;
     const side = activeSide;
     const surface = activeSurface;
     if (!config[surface] || config[surface][side] === skin.id) return;
@@ -328,6 +356,33 @@ if (view) {
     btn.addEventListener('click', () => void saveReaction({ moodTheme: btn.dataset.reactionTheme || 'teacup' }));
   }
 
+  if (followBtn) {
+    followBtn.addEventListener('click', async () => {
+      if (followBtn.disabled) return;
+      const next = !followChahuahui;
+      followBtn.disabled = true;
+      if (followStatus) followStatus.textContent = '正在保存…';
+      try {
+        const response = await hana.api.fetch('/bubble-follow', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ enabled: next }),
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload || payload.ok !== true) throw new Error('没保存上');
+        followChahuahui = payload.followChahuahui === true;
+        paintAll();
+        if (followStatus) followStatus.textContent = followChahuahui
+          ? '已打开，闲聊里几秒内就跟着茶话会换。'
+          : '已关掉，闲聊回到这儿手挑的皮肤。';
+      } catch {
+        if (followStatus) followStatus.textContent = '没保存上，再点一次试试。';
+      } finally {
+        followBtn.disabled = false;
+      }
+    });
+  }
+
   async function load(silent) {
     if (!silent) setStatus('正在读取…');
     try {
@@ -339,6 +394,7 @@ if (view) {
         ? data.groups
         : [...new Set(skins.map((skin) => skin.group))].map((id) => ({ id, label: id }));
       config = data.config || null;
+      followChahuahui = data.followChahuahui === true;
       reactionMode = data.reactionMode === 'replace' || data.reactionMode === 'both' ? data.reactionMode : 'off';
       reactionTheme = data.reactionTheme === 'oc' ? 'oc' : 'teacup';
       paintReaction();

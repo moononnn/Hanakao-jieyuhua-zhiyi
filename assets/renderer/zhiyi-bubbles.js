@@ -40,18 +40,214 @@
     }).catch(unavailable);
   }
 
+  // ── 闲聊气泡跟着茶话会：开关开着时，闲聊那两枚改挂茶话会此刻穿的皮肤 ──
+  // 伙伴身份从闲聊面板读：先认选中的伙伴条按钮，再认顶部胶囊的名字对 /api/agents；
+  // 茶话会那边 60 秒一次（加切窗口、换伙伴立即拉），只用它自己的现成接口。
+  var LAST_CONFIG = null;
+  var KNOWN_SKINS = null;
+  var FOLLOW = false;
+  var FOLLOW_STATE = {
+    her: undefined,
+    partners: {},
+    activeId: '',
+    agents: null,
+    agentsAt: 0,
+    loading: false,
+    pending: false,
+    req: 0,
+    timer: null
+  };
+
+  function isKnownSkin(id) {
+    if (typeof id !== 'string' || !id) return false;
+    if (!KNOWN_SKINS) return id === 'plain' || /^[a-z0-9-]+$/.test(id);
+    return KNOWN_SKINS[id] === true;
+  }
+
+  function effectiveConfig(base) {
+    var cfg = { casual: {}, chat: {}, code: {} };
+    var source = base && typeof base === 'object' ? base : {};
+    for (var s = 0; s < 3; s++) {
+      var surface = s === 0 ? 'casual' : (s === 1 ? 'chat' : 'code');
+      var one = source[surface] && typeof source[surface] === 'object' ? source[surface] : {};
+      cfg[surface] = { me: one.me || 'plain', ta: one.ta || 'plain' };
+    }
+    if (FOLLOW) {
+      var me = cfg.casual.me;
+      var ta = cfg.casual.ta;
+      if (FOLLOW_STATE.her !== undefined) me = FOLLOW_STATE.her;
+      var pid = FOLLOW_STATE.activeId;
+      if (pid && Object.prototype.hasOwnProperty.call(FOLLOW_STATE.partners, pid)) {
+        ta = FOLLOW_STATE.partners[pid];
+      }
+      cfg.casual = { me: me, ta: ta };
+    }
+    return cfg;
+  }
+
+  function authFetchJson(path) {
+    return refreshAuth().then(function (ready) {
+      if (!ready) throw new Error('no-auth');
+      return window.fetch(AUTH.origin + path, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + AUTH.token },
+        credentials: 'include',
+        cache: 'no-store'
+      });
+    }).then(function (r) {
+      if (!r || !r.ok) throw new Error('http');
+      return r.json();
+    });
+  }
+
+  function readCapsuleNames() {
+    var names = [];
+    try {
+      var buttons = document.querySelectorAll('[data-casual-agent-capsule] button');
+      if (!buttons || !buttons.length) return names;
+      var btn = buttons[0];
+      var title = btn.getAttribute ? btn.getAttribute('title') : '';
+      var text = btn.textContent || '';
+      var list = [title, text];
+      for (var i = 0; i < list.length; i++) {
+        var v = String(list[i] || '').trim();
+        if (v && v.length <= 80 && names.indexOf(v) === -1) names.push(v);
+      }
+    } catch (e) { /* ignore */ }
+    return names;
+  }
+
+  function findAgentByNames(names) {
+    var agents = FOLLOW_STATE.agents;
+    if (!agents || !agents.length) return '';
+    for (var n = 0; n < names.length; n++) {
+      for (var i = 0; i < agents.length; i++) {
+        var a = agents[i];
+        if (!a || !a.id) continue;
+        var label = String(a.name || a.displayName || '').trim();
+        if (label && label === names[n]) return a.id;
+      }
+    }
+    return '';
+  }
+
+  function readActiveCasualAgentId() {
+    try {
+      var active = document.querySelectorAll('[data-casual-agent-id][data-active="true"]');
+      if (active && active.length) {
+        var el = active[0];
+        var id = el.getAttribute ? el.getAttribute('data-casual-agent-id') : '';
+        if (!id && el.dataset) id = el.dataset.casualAgentId || '';
+        id = String(id || '').trim();
+        if (id) return id;
+      }
+    } catch (e) { /* ignore */ }
+    var byName = findAgentByNames(readCapsuleNames());
+    if (byName) return byName;
+    var agents = FOLLOW_STATE.agents || [];
+    var enabled = [];
+    for (var i = 0; i < agents.length; i++) {
+      if (agents[i] && agents[i].casualChatEnabled === true) enabled.push(agents[i].id);
+    }
+    if (enabled.length === 1) return enabled[0];
+    return FOLLOW_STATE.activeId || '';
+  }
+
+  function startFollowTimer() {
+    if (FOLLOW_STATE.timer) return;
+    FOLLOW_STATE.timer = setInterval(function () {
+      if (!FOLLOW || (typeof document !== 'undefined' && document.hidden)) return;
+      fetchFollowNow();
+    }, 60000);
+  }
+
+  function stopFollowTimer() {
+    if (!FOLLOW_STATE.timer) return;
+    try { clearInterval(FOLLOW_STATE.timer); } catch (e) { /* ignore */ }
+    FOLLOW_STATE.timer = null;
+  }
+
+  function fetchFollowNow() {
+    if (!FOLLOW) return;
+    if (FOLLOW_STATE.loading) { FOLLOW_STATE.pending = true; return; }
+    FOLLOW_STATE.loading = true;
+    var req = ++FOLLOW_STATE.req;
+    var needAgents = !FOLLOW_STATE.agents || (Date.now() - FOLLOW_STATE.agentsAt > 300000);
+    var first = needAgents
+      ? authFetchJson('/api/agents').then(function (data) {
+          var list = data && Array.isArray(data.agents) ? data.agents : [];
+          if (list.length) { FOLLOW_STATE.agents = list; FOLLOW_STATE.agentsAt = Date.now(); }
+          return list;
+        }).catch(function () { return FOLLOW_STATE.agents || []; })
+      : Promise.resolve(FOLLOW_STATE.agents || []);
+    first.then(function () {
+      if (req !== FOLLOW_STATE.req) return null;
+      var id = readActiveCasualAgentId();
+      FOLLOW_STATE.activeId = id;
+      var herReq = authFetchJson('/api/apps/chahuahui/routes/partners').then(function (data) {
+        if (req !== FOLLOW_STATE.req) return;
+        var skin = data && typeof data.bubbleSkin === 'string' ? data.bubbleSkin : '';
+        if (skin) FOLLOW_STATE.her = isKnownSkin(skin) ? skin : 'plain';
+      }).catch(function () { /* 连不上就按手挑的来 */ });
+      var partnerReq = id
+        ? authFetchJson('/api/apps/chahuahui/routes/bubble-skin/partner/' + encodeURIComponent(id)).then(function (data) {
+            if (req !== FOLLOW_STATE.req) return;
+            var skin = data && typeof data.skin === 'string' ? data.skin : '';
+            FOLLOW_STATE.partners[id] = skin && isKnownSkin(skin) ? skin : 'plain';
+          }).catch(function () { /* 这侧按手挑的来 */ })
+        : Promise.resolve();
+      return Promise.all([herReq, partnerReq]);
+    }).then(function () {
+      if (req !== FOLLOW_STATE.req) return;
+      FOLLOW_STATE.loading = false;
+      if (LAST_CONFIG) applyConfig(LAST_CONFIG);
+      if (FOLLOW_STATE.pending) {
+        FOLLOW_STATE.pending = false;
+        setTimeout(function () { if (FOLLOW) fetchFollowNow(); }, 0);
+      }
+    }).catch(function () {
+      if (req === FOLLOW_STATE.req) FOLLOW_STATE.loading = false;
+    });
+  }
+
+  function syncFollow(force) {
+    if (!FOLLOW) return;
+    var id = readActiveCasualAgentId();
+    if (id !== FOLLOW_STATE.activeId) {
+      FOLLOW_STATE.activeId = id;
+      fetchFollowNow();
+      return;
+    }
+    if (force) fetchFollowNow();
+  }
+
   function applyConfig(config) {
+    LAST_CONFIG = config && typeof config === 'object' ? config : {};
+    if (Array.isArray(LAST_CONFIG.skins)) {
+      KNOWN_SKINS = {};
+      for (var si = 0; si < LAST_CONFIG.skins.length; si++) KNOWN_SKINS[LAST_CONFIG.skins[si]] = true;
+    }
+    var follow = LAST_CONFIG.followChahuahui === true;
+    if (follow && !FOLLOW) {
+      FOLLOW = true;
+      startFollowTimer();
+      fetchFollowNow();
+    } else if (!follow && FOLLOW) {
+      FOLLOW = false;
+      stopFollowTimer();
+    }
+    var effective = effectiveConfig(LAST_CONFIG);
     var root = document.documentElement;
     if (!root) return;
     for (var i = 0; i < ATTRS.length; i++) {
       var name = ATTRS[i];
       var surface = name.split('-')[2];
       var side = name.split('-')[3];
-      var value = config && config[surface] ? config[surface][side] : '';
+      var value = effective && effective[surface] ? effective[surface][side] : '';
       if (typeof value === 'string' && value && value !== 'plain') root.setAttribute(name, value);
       else root.removeAttribute(name);
     }
-    try { applyBubbleEffectsConfig(config); } catch (e) { /* ignore */ }
+    try { applyBubbleEffectsConfig(effective); } catch (e) { /* ignore */ }
   }
 
   function applyReactionMode(mode) {
@@ -647,7 +843,7 @@
     }
   }
 
-  function poll() {
+  function poll(force) {
     if (typeof document !== 'undefined' && document.hidden) return;
     refreshAuth().then(function (ready) {
       if (!ready) return null;
@@ -658,13 +854,35 @@
         cache: 'no-store'
       });
     }).then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (data) { if (data && data.ok) { applyConfig(data.config || {}); applyReactionTheme(data.reactionTheme); applyReactionMode(data.reactionMode); if (REACTION_MODE !== 'off') scheduleDecorate(); } })
+      .then(function (data) {
+        if (!data || !data.ok) return;
+        var cfg = data.config && typeof data.config === 'object' ? data.config : {};
+        cfg.followChahuahui = data.followChahuahui === true;
+        if (Array.isArray(data.skins)) cfg.skins = data.skins;
+        applyConfig(cfg);
+        applyReactionTheme(data.reactionTheme);
+        applyReactionMode(data.reactionMode);
+        if (REACTION_MODE !== 'off') scheduleDecorate();
+        if (FOLLOW) {
+          if (force === true) fetchFollowNow();
+          else syncFollow(false);
+        }
+      })
       .catch(function () {});
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poll, { once: true });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { poll(); }, { once: true });
   else poll();
-  setInterval(poll, 8000);
-  window.addEventListener('focus', poll);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  setInterval(function () { poll(); }, 8000);
+  window.addEventListener('focus', function () { poll(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(true); });
+  document.addEventListener('click', function (event) {
+    if (!FOLLOW) return;
+    try {
+      var target = event && event.target;
+      if (target && target.closest && target.closest('[data-casual-agent-id]')) {
+        setTimeout(function () { if (FOLLOW) syncFollow(true); }, 160);
+      }
+    } catch (e) { /* ignore */ }
+  }, true);
 })();

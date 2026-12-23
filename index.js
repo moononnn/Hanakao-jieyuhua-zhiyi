@@ -214,6 +214,7 @@ const APP_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const REACTION_MODE_KEY = "reactionMenuMode";
 const REACTION_THEME_KEY = "reactionMoodTheme";
 const BUBBLE_DISABLED_KEY = "bubbleHostDisabled";
+const BUBBLE_FOLLOW_KEY = "bubbleFollowChahuahui";
 function normalizeReactionMode(value) {
   return value === "replace" || value === "both" ? value : "off";
 }
@@ -3357,6 +3358,7 @@ activeFusionServiceDispose = disposeFusionService;
     app.get("/bubble-config", async (c) => c.json({
       ok: true,
       config: normalizeBubbleConfig(await sdk.storage.global.get(BUBBLE_CONFIG_KEY, null)),
+      followChahuahui: !!(await sdk.storage.global.get(BUBBLE_FOLLOW_KEY, false)),
       reactionMode: normalizeReactionMode(await sdk.storage.global.get(REACTION_MODE_KEY, 'off')),
       reactionTheme: normalizeReactionTheme(await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup')),
       skins: BUBBLE_SKINS,
@@ -3385,12 +3387,22 @@ activeFusionServiceDispose = disposeFusionService;
       await sdk.storage.global.set(BUBBLE_CONFIG_KEY, config);
       return c.json({ ok: true, config });
     });
+    // 闲聊气泡是否跟着茶话会此刻穿的那套走；手动配置原样留着，关掉就回来。
+    app.post("/bubble-follow", async (c) => {
+      let body;
+      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没读懂这次提交。" }, 400); }
+      if (typeof body?.enabled !== "boolean") return c.json({ ok: false, error: "开关需要 true 或 false。" }, 400);
+      await sdk.storage.global.set(BUBBLE_FOLLOW_KEY, body.enabled);
+      return c.json({ ok: true, followChahuahui: body.enabled });
+    });
     // 渲染层小脚本每 8 秒来问一次：只回六格配置（小）
     app.get("/bubble-runtime", async (c) => {
       bubbleRuntimeHits += 1;
       return c.json({
         ok: true,
         config: normalizeBubbleConfig(await sdk.storage.global.get(BUBBLE_CONFIG_KEY, null)),
+        followChahuahui: !!(await sdk.storage.global.get(BUBBLE_FOLLOW_KEY, false)),
+        skins: BUBBLE_SKINS.map((skin) => skin.id),
         reactionMode: normalizeReactionMode(await sdk.storage.global.get(REACTION_MODE_KEY, 'off')),
         reactionTheme: normalizeReactionTheme(await sdk.storage.global.get(REACTION_THEME_KEY, 'teacup')),
       });

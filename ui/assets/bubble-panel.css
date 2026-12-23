@@ -4,6 +4,24 @@
 /* 这一块的标题下接着小提示，不要标题那条分隔线（否则横线贴着提示条上沿） */
 .bubble-pick-heading { padding-bottom: 12px; border-bottom: 0; }
 
+/* ── 闲聊气泡跟着茶话会：开关行 + 联动时的说明块 ── */
+.bubble-follow-row { margin-top: 2px; }
+.bubble-follow-note {
+  margin: 4px 0 12px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--mint);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.bubble-follow-note[hidden],
+#view-bubbles .bubble-side-tabs[hidden],
+#view-bubbles .skin-tabs[hidden],
+#view-bubbles .skin-subtabs[hidden],
+#view-bubbles .skin-grid[hidden],
+#view-bubbles .skin-detail[hidden] { display: none; }
+
 /* ── 页面内小提示：建议只给闲聊换气泡 ── */
 .bubble-tip {
   display: flex;

@@ -400,13 +400,23 @@
 
             <p class="bubble-tip"><b>小提示</b><span>更推荐只给「闲聊」换气泡。聊天页和 Code 页经常是一大段长回复，套上气泡样式反而没那么好看。</span></p>
 
+            <div class="setting-row bubble-follow-row">
+              <div class="setting-copy">
+                <h3>闲聊气泡跟着茶话会走</h3>
+                <p>打开后，闲聊里你那一侧和伙伴那一侧都跟着茶话会此刻穿的那款走，包括心情自动换装；关掉就回到这儿手挑的两枚。「聊天」和「Code 页」不受影响。</p>
+              </div>
+              <button class="zy-tg" id="bubble-follow" type="button" role="switch" aria-checked="false" aria-label="闲聊气泡跟着茶话会走"><i></i></button>
+            </div>
+            <p id="bubble-follow-status" class="ball-status" role="status" aria-live="polite"></p>
+            <div id="bubble-follow-note" class="bubble-follow-note" hidden></div>
+
             <div class="bubble-pickers">
               <div class="segmented bubble-surface-tabs" role="group" aria-label="位置">
                 <button type="button" data-bubble-surface="casual" aria-pressed="true">闲聊</button>
                 <button type="button" data-bubble-surface="chat" aria-pressed="false">聊天</button>
                 <button type="button" data-bubble-surface="code" aria-pressed="false">Code 页</button>
               </div>
-              <div class="segmented bubble-side-tabs" role="group" aria-label="哪一侧">
+              <div class="segmented bubble-side-tabs" id="bubble-side-tabs" role="group" aria-label="哪一侧">
                 <button type="button" data-bubble-side="me" aria-pressed="true">我发的 <em class="bubble-side-now">原样</em></button>
                 <button type="button" data-bubble-side="ta" aria-pressed="false">伙伴发的 <em class="bubble-side-now">原样</em></button>
               </div>
