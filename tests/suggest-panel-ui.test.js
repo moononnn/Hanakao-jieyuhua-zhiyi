@@ -185,6 +185,19 @@ test("输入框面板提供逐词朗读页与自定义播放器", async () => {
   assert.doesNotMatch(quickButtonRule, /text-overflow:\s*ellipsis/);
 });
 
+test("朗读两层的高度按实测报，不先撑到 460 / 560 再缩回去", async () => {
+  const script = await read("ui/assets/suggest-panel.js");
+  // 无头 Edge 量过：回复列表 8 条 448、3 条 386、0 条 220，阅读页 601；
+  // 旧代码一拍就是 460 / 560，面板先变长一截，一两秒后校对又把它收回来。
+  assert.doesNotMatch(script, /VOICE_LIST_PANEL_HEIGHT|VOICE_READER_PANEL_HEIGHT/);
+  assert.match(script, /async function setVoiceHeight\(\)/);
+  // 进朗读先把列表拉完，再量一次，不提前拍固定高。
+  assert.match(script, /if \(voiceReaderView\.hidden\) await loadVoiceReplies\(\{ force: true \}\);\n  await setVoiceHeight\(\);/);
+  // 列表填完、选一条进去、退回列表，三处都要重新量。
+  const calls = (script.match(/setVoiceHeight\(\)/g) || []).length;
+  assert.ok(calls >= 6, `朗读相关的高度入口都得重新量，现在只接了 ${calls} 处`);
+});
+
 test("小工具页的「排队发送」：跟球上那个弹窗同一套控件，共用 /queue-plan 三条路由", async () => {
   const html = await read("ui/suggest-panel.html");
   const script = await read("ui/assets/suggest-panel.js");

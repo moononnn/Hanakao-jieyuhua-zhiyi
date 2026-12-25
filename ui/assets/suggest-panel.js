@@ -130,6 +130,8 @@ let activePage = '';
 let currentSessionId = '';
 let recommendationHeight = 220;
 let voiceRepliesLoaded = false;
+// 列表还在读的时候不量高：那会儿列表是空的（只有两百出头），量一次会把面板缩一下。
+let voiceLoading = false;
 let voiceListSequence = 0;
 let voiceAudioUrl = '';
 let voiceReadSequence = 0;
@@ -151,8 +153,6 @@ let currentReadClip = null;
 let currentVolume = 1;
 let playerMuted = false;
 let volumeBeforeMute = 1;
-const VOICE_LIST_PANEL_HEIGHT = 460;
-const VOICE_READER_PANEL_HEIGHT = 560;
 const POLISH_PANEL_HEIGHT = 420;
 const POLISH_PANEL_HEIGHT_WITH_RESULT = 550;
 const TOOLS_PANEL_HEIGHT = 300;
@@ -417,6 +417,8 @@ function watchPanelHeight() {
       if (toolsSubView === 'favorites') {
         if (typeof quickFavorites === 'undefined' || !quickFavorites.isReady()) return;
       }
+      // 朗读列表还在读的时候也不量：那一刻列表空着，只有两百出头，会把面板缩一下。
+      if (toolsSubView === 'voice' && voiceLoading) return;
       target = measureToolsPageHeight();
     }
     else if (activePage === 'recommend' || activePage === 'polish') target = measureContentHeight();
@@ -646,8 +648,10 @@ async function loadVoiceReplies({ force = false } = {}) {
     voiceList.textContent = '';
     refreshVoiceButton.disabled = false;
     refreshVoiceButton.textContent = '刷新';
+    void setVoiceHeight();
     return;
   }
+  voiceLoading = true;
   refreshVoiceButton.disabled = true;
   refreshVoiceButton.textContent = '读取中…';
   voiceNote.textContent = '正在读取这段对话的最近回复…';
@@ -676,8 +680,11 @@ async function loadVoiceReplies({ force = false } = {}) {
     voiceRepliesLoaded = false;
   } finally {
     if (requestSequence === voiceListSequence) {
+      voiceLoading = false;
       refreshVoiceButton.disabled = false;
       refreshVoiceButton.textContent = '刷新';
+      // 列表填完之后高度跟着行数变，按实测重新报一次。
+      void setVoiceHeight();
     }
   }
 }
@@ -773,7 +780,7 @@ async function openReply(item) {
   readerNote.textContent = item?.truncated
     ? '正在取完整正文…'
     : '先看稿子。不想读的段落直接删掉，再点「朗读这篇」。';
-  await setPanelHeight(VOICE_READER_PANEL_HEIGHT);
+  await setVoiceHeight();
   if (!item?.truncated) return;
   // 长回复：列表里的 text 只到 1200 字，编辑器要拿全文，否则后半截一删就没了。
   const previewText = readerDraftText;
@@ -790,6 +797,7 @@ async function openReply(item) {
     resetReaderDraft(String(payload.text || ''));
     renderReaderText(readerDraftText);
     readerSpeakButton.disabled = !readerCharCount(readerDraftText);
+    void setVoiceHeight();
     readerNote.textContent = '完整正文取回来了。不想读的段落直接删掉，再点「朗读这篇」。';
   } catch {
     if (sequence !== voiceReadSequence) return;
@@ -821,7 +829,7 @@ async function speakCurrent() {
   releaseReplyAudio();
   readerFallbackNote = '';
   try {
-    await setPanelHeight(VOICE_READER_PANEL_HEIGHT);
+    await setVoiceHeight();
     if (sequence !== voiceReadSequence || sessionId !== panelSessionId()) return;
     const response = await hana.api.fetch('/voice/speak', {
       method: 'POST',
@@ -980,6 +988,14 @@ function setQueueWhen(value) {
 }
 
 async function setQueueHeight() {
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  await setPanelHeight(measureToolsPageHeight());
+}
+
+// 朗读两层（回复列表 / 阅读页）也按实测报高度：列表最多 8 条、阅读页的纸有 max-height，
+// 写死 460 / 560 会先撑出一截（460 通常比真需要的高），过一会儿被校对收回来。
+async function setVoiceHeight() {
+  if (activePage !== 'tools' || toolsSubView !== 'voice') return;
   await new Promise((resolve) => requestAnimationFrame(() => resolve()));
   await setPanelHeight(measureToolsPageHeight());
 }
@@ -1288,8 +1304,11 @@ function measureToolsPageHeight() {
   const padBottom = panel ? (parseFloat(getComputedStyle(panel).paddingBottom) || 0) : 0;
   const need = Math.ceil(bottom + padBottom + 2);
   if (!Number.isFinite(need) || need <= 0) return TOOLS_PANEL_HEIGHT;
-  // 随手记按实际内容收高；收藏有自己的列表内滚，也不吃 300 的硬下限。
-  const minimum = toolsSubView === 'notes' ? 160 : toolsSubView === 'favorites' ? 240 : TOOLS_PANEL_HEIGHT;
+  // 随手记、朗读按实际内容收高（朗读列表空的时候只有两百出头）；
+  // 收藏有自己的列表内滚，也不吃 300 的硬下限。
+  const minimum = toolsSubView === 'notes' || toolsSubView === 'voice'
+    ? 160
+    : toolsSubView === 'favorites' ? 240 : TOOLS_PANEL_HEIGHT;
   return Math.max(minimum, Math.min(MAX_PANEL_HEIGHT, need));
 }
 
@@ -1347,9 +1366,10 @@ async function showToolsView(sub = 'grid') {
     await quickFavorites.show();
     return;
   }
-  const reading = !voiceReaderView.hidden;
-  await setPanelHeight(reading ? VOICE_READER_PANEL_HEIGHT : VOICE_LIST_PANEL_HEIGHT);
-  if (!reading) await loadVoiceReplies({ force: true });
+  // 列表数据到了再按实测报高：以前先拍 460，一两秒后校对量出真实高度又收回来，
+  // 看着就是朗读面板先变长一截再缩回去。
+  if (voiceReaderView.hidden) await loadVoiceReplies({ force: true });
+  await setVoiceHeight();
 }
 
 /**
@@ -1677,7 +1697,7 @@ readerBackButton.addEventListener('click', () => {
   readerNote.textContent = '';
   retryVoiceButton.hidden = true;
   resetReaderDraft('');
-  void setPanelHeight(VOICE_LIST_PANEL_HEIGHT);
+  void setVoiceHeight();
 });
 retryVoiceButton.addEventListener('click', () => {
   if (currentReadItem) void speakCurrent();
