@@ -30,6 +30,11 @@ function createContext({ answer, askError, capabilityError, modelText = '{"mustA
   const inputBannerCalls = [];
   const panelShows = [];
   const panelDismisses = [];
+  // 照宿主的样子记面板：同一 (session, app, id) 还摆着时 show 返回同一个 panelId，
+  // 被关掉后再 show 会新建一块、换新 panelId。App 就靠这个判断该开还是该收。
+  const hostPanels = new Map();
+  let hostPanelSeq = 0;
+  const panelKeyOf = (value) => `${value?.sessionId || ""}\u0000${value?.id || ""}`;
   const logs = { info: [], warn: [], debug: [] };
   let busHandler = null;
   const context = {
@@ -145,8 +150,17 @@ function createContext({ answer, askError, capabilityError, modelText = '{"mustA
         if (askError) throw askError;
         return answer ?? { action: "confirmed", value: { choice: "先做校验" } };
       },
-      show: async (value) => { panelShows.push(value); return { panelId: "panel-test" }; },
-      dismiss: async (value) => { panelDismisses.push(value); return { ok: true }; },
+      show: async (value) => {
+        panelShows.push(value);
+        const key = panelKeyOf(value);
+        if (!hostPanels.has(key)) hostPanels.set(key, `panel-test-${++hostPanelSeq}`);
+        return { panelId: hostPanels.get(key) };
+      },
+      dismiss: async (value) => {
+        panelDismisses.push(value);
+        hostPanels.delete(panelKeyOf(value));
+        return { ok: true };
+      },
     },
     storage: {
       global: {
@@ -192,6 +206,10 @@ function createContext({ answer, askError, capabilityError, modelText = '{"mustA
     inputBannerCalls,
     panelShows,
     panelDismisses,
+    /** 模拟宿主自己把面板关了（叉叉 / 切会话 / App 重载）：App 这边收不到任何通知。 */
+    hostClosePanel(sessionId, id) {
+      hostPanels.delete(panelKeyOf({ sessionId, id }));
+    },
     logs,
     /** 把一条宿主事件喂给 App 的订阅处理器。 */
     emitBus(event, sessionPath = "") {
@@ -1007,34 +1025,44 @@ test("输入栏 🌸 按钮在 Code 会话里也能开：宿主给的 sessionId 
   assert.equal(mock.panelShows[0].sessionId, "sess_code", "应该用宿主给的那个编号");
 });
 
-test("输入栏 🌸 按钮不再自己记开关：每一下都是摆出来，不会变成空 dismiss", async () => {
-  // 旧行为：App 自己用一张内存表记「现在开着」，第二下就 dismiss。
-  // 但那张表和宿主真实状态会分歧（宿主关面板的路很多，通知不一定会到），
-  // 一分歧就变成「点一下只跑一个空 dismiss，界面没反应」——这就是点不开的来源。
-  // 现在一律 show：宿主 show 是按 (session, app, id) 原地 upsert 的幂等操作。
-  const mock = createContext({
-    sessionList: [{ path: "D:/hana/agents/hanako/sessions/s1.jsonl", sessionId: "sess_s1", agentId: "hanako", modified: 1 }],
-  });
+test("输入栏 🌸 按钮：按一下开、再按一下收，宿主自己关了后第一下又能开", async () => {
+  const mock = createContext({ sessionList: [] });
   await registeredTool(mock);
   const tool = mock.tool("jiegehua.zhiyi_suggest");
   assert.ok(tool, "应该有输入栏面板工具");
-  const call = { context: { sessionPath: "D:/hana/agents/hanako/sessions/s1.jsonl" } };
+  const call = { context: { sessionPath: "D:/hana/agents/hanako/sessions/s1.jsonl", sessionId: "sess_s1" } };
 
   await tool.execute(call);
-  assert.equal(mock.panelShows.length, 1, "第一下应该摆出面板");
-
-  await tool.execute(call);
-  assert.equal(mock.panelShows.length, 2, "第二下也必须再摆一次，不能变成收起");
-  assert.equal(mock.panelDismisses.length, 0, "按钮不能自己发起 dismiss：那是状态分歧时的死路");
-  assert.equal(mock.panelShows[1].sessionId, "sess_s1");
-  assert.equal(mock.panelShows[1].id, "zhiyi-suggest-panel");
-
-  // 关键回归点：面板被宿主关掉（或 App 重载）后，再点必须能开。
-  // 旧实现靠面板 iframe 报 /suggest-panel/hidden 清标记；那一下常常不发。
-  // 这里连报都不报，直接再点，也必须开。
-  await tool.execute(call);
-  assert.equal(mock.panelShows.length, 3, "宿主关掉面板后，再点必须能重新打开");
+  assert.equal(mock.panelShows.length, 1, "第一下摆出面板");
   assert.equal(mock.panelDismisses.length, 0);
+  assert.equal(mock.panelShows[0].presentation?.expanded, true);
+
+  const second = await tool.execute(call);
+  assert.equal(mock.panelShows.length, 2, "第二下先 show 试探那块还在不在");
+  assert.equal(mock.panelShows[1].presentation, undefined, "试探不许带 presentation，别当着人面弹高度");
+  assert.equal(mock.panelDismisses.length, 1, "还在就收起来");
+  assert.equal(mock.panelDismisses[0].sessionId, "sess_s1");
+  assert.equal(mock.panelDismisses[0].id, "zhiyi-suggest-panel");
+  assert.match(JSON.stringify(second.content), /收起/);
+
+  // 收起后再点：开
+  await tool.execute(call);
+  assert.equal(mock.panelShows.length, 3, "收起后重新点能再开");
+  assert.equal(mock.panelDismisses.length, 1);
+  assert.equal(mock.panelShows[2].presentation?.expanded, true);
+
+  // 关键回归点：宿主自己把面板关了（叉叉 / 切会话 / 重载），App 这边什么通知都没收到。
+  // 再点第一下必须是「开」，不能因为账本里还记着就拿一个空 dismiss 糊过去。
+  mock.hostClosePanel("sess_s1", "zhiyi-suggest-panel");
+  const reopened = await tool.execute(call);
+  assert.equal(mock.panelDismisses.length, 1, "面板早关了，不能再 dismiss");
+  assert.match(JSON.stringify(reopened.content), /打开/);
+  assert.equal(mock.panelShows.length, 5, "试探那一下已经把它摆出来了，补上正式的一次 show");
+  assert.equal(mock.panelShows[4].presentation?.expanded, true, "正式 show 仍显式要求展开");
+
+  // 这一下开出来的面板已经记上了：再点一下就能收
+  await tool.execute(call);
+  assert.equal(mock.panelDismisses.length, 2, "重开之后第二下就能收");
 });
 
 test("输入栏面板每次 show 都显式要求展开：折起来的旧面板点一下要能摊开", async () => {

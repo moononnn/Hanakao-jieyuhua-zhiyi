@@ -148,16 +148,12 @@ import {
 
 export const name = "jiegehua-zhiyi";
 
-// 输入栏那个 🌸 按钮：点一下就把面板摆出来，不再自己记「现在开着还是关着」。
-// 以前这里是开关，靠一张 openSuggestPanels 表记状态；那张表活在 App 进程内存里，
-// 而宿主关面板的路径有好多条（宿主自己的关闭、切会话、App 重载），
-// 唯一能把表清掉的通知是面板 iframe 的 pagehide/visibilitychange——它经常不发。
-// 结果就是表里写着「开着」、宿主那边其实早关了：点一下只走 dismiss（空操作），
-// 界面上什么都没发生，得再点一下才出来。这就是「有时候点不开」。
-// 宿主 userInteraction.show 本身就是按 (session, app, id) 原地 upsert 的，
-// 重复调用是幂等的，所以没必要自己记状态：一律 show，收起交给宿主面板右上角那颗叉叉。
-// 发出去之后就不可撤销，别让它落到「点了没反应」那条路上。
-// 关面板的入口只有宿主自己那颗叉叉（1.5.70 起画在面板内右上角，直连 dismiss）。
+// 输入栏那个 🌸 按钮：按一下把面板摆出来，再按一下收起来。
+// 判「开着还是关着」不能只靠内存里的账（宿主关面板的路子有好几条：叉叉、切会话、
+// App 重载；账跟丢了就会出现「点一下只跑一个空 dismiss」的点了没反应）。
+// 真正作准的是 panelId：宿主 show 按 (session, app, id) 原地 upsert，还摆着时
+// 返回同一个 panelId；收掉之后再 show 会新建一块、换新 panelId。
+// 所以先 show 拿 panelId，跟上次记的对得上就是「收」，对不上就是「开」。
 
 // ─── 断点续接的对外可见性（2026-10-19 与用户定下）───
 // 冻结的是「界面上看不看得见」，不是这套功能本身：判定、记账、日志全部照跑，
@@ -3344,6 +3340,12 @@ activeFusionServiceDispose = disposeFusionService;
   let bubbleRuntimeHits = 0;
   const shortcutIcons = createShortcutIcons(sdk);
   const favoritesStore = createFavoritesStore(sdk);
+  // 输入栏知意按钮的开合账：sessionId → 最近一次 show 拿到的 panelId。
+  // 只用来对「这一下算开还是算收」：宿主 show 是按 (session, app, id) 原地
+  // upsert，面板还开着时返回的是同一个 panelId；被叉叉或宿主收掉之后再 show
+  // 会新建一块、换一个 panelId。拿 panelId 比对，就算宿主那边关了而这里没收到
+  // 通知，也不会点出一个空 dismiss（什么也没发生）。
+  const suggestPanelOwners = new Map();
 
   await sdk.routes.register((app) => {
     // 任何路由抛出都换成 JSON + 一行日志。
@@ -4715,6 +4717,7 @@ activeFusionServiceDispose = disposeFusionService;
         const state = readPanelState(raw);
         if (state.sessionId) {
           await sdk.userInteraction.dismiss({ sessionId: state.sessionId, id: SUGGEST_PANEL_ID });
+          suggestPanelOwners.delete(state.sessionId);
         }
         await writeRuntimeState(sdk, SUGGEST_PANEL_STATE_KEY, buildPanelState({ sessionId: state.sessionId }));
         return c.json({ ok: true });
@@ -5013,10 +5016,18 @@ activeFusionServiceDispose = disposeFusionService;
       const state = readPanelState(raw);
       if (!state.sessionId) return;
       await sdk.userInteraction.dismiss({ sessionId: state.sessionId, id: SUGGEST_PANEL_ID });
+      suggestPanelOwners.delete(state.sessionId);
       await writeRuntimeState(sdk, SUGGEST_PANEL_STATE_KEY, buildPanelState({ sessionId: state.sessionId }));
     } catch (error) {
       await sdk.logger.warn("快捷面板收起失败", { code: error?.code || "PANEL_DISMISS_ERROR" });
     }
+  }
+
+  function rememberSuggestPanel(sessionId, panelId) {
+    if (!sessionId) return;
+    const id = String(panelId || "").trim();
+    if (id) suggestPanelOwners.set(sessionId, id);
+    else suggestPanelOwners.delete(sessionId);
   }
 
   // 输入栏里那个 sync 按钮：点一下就把面板挂出来。
@@ -5046,7 +5057,7 @@ activeFusionServiceDispose = disposeFusionService;
         if (!autoOpen || !sessionId) return { sessionId };
         await sdk.storage.global.set(FAVORITE_PENDING_PICK_KEY, createPendingPick(result.item));
         try {
-          await sdk.userInteraction.show({
+          const shown = await sdk.userInteraction.show({
             sessionId,
             id: SUGGEST_PANEL_ID,
             title: "知意",
@@ -5054,6 +5065,7 @@ activeFusionServiceDispose = disposeFusionService;
             contentFrame: { route: SUGGEST_PANEL_ROUTE },
             presentation: buildPanelPresentation({ height: 360, expanded: true }),
           });
+          rememberSuggestPanel(sessionId, shown?.panelId);
           return { sessionId, hintText: "已收好 · 选个分类" };
         } catch (error) {
           await sdk.logger.warn("右键收藏后弹面板没成，句子已经收好", { code: error?.code || "" });
@@ -5089,7 +5101,7 @@ activeFusionServiceDispose = disposeFusionService;
 
   await sdk.tools.register({
     name: "jiegehua.zhiyi_suggest",
-    description: "在输入栏的「知意」按钮上被点开时：在输入框上方摆出知意面板（已经摆着就原地刷新），里面有常用回复和「生成推荐回复」按钮。",
+    description: "在输入栏的「知意」按钮上被点时：在输入框上方摆出知意面板（里面有常用回复和「生成推荐回复」按钮）；面板已经摆着时再点一下则把它收起来。",
     sessionPermission: { readOnly: true },
     parameters: { type: "object", additionalProperties: false, properties: {} },
     execute: async (args) => {
@@ -5107,6 +5119,30 @@ activeFusionServiceDispose = disposeFusionService;
         const sessionId = hostSessionId || await resolveSessionIdByPath(sdk, sessionPath);
         if (!sessionId) {
           return { isError: true, content: [{ type: "text", text: "没认出这是哪段对话。" }] };
+        }
+
+        // 再点一下 = 收起来。先试探一下那上面还摆着的是不是上次那块：
+        // 宿主 show 是原地 upsert，还摆着时返回同一个 panelId；被叉叉或宿主
+        // 收掉之后再 show 会新建一块、panelId 变了。对不上说明账本过期了，
+        // 刚这一 show 其实已经把它重新摆了出来，当「开」继续往下走就行。
+        // 试探不许 presentation：不传就是保持现有高度，不会当着人的面弹一下。
+        const ownerPanelId = suggestPanelOwners.get(sessionId);
+        if (ownerPanelId) {
+          const probe = await sdk.userInteraction.show({
+            sessionId,
+            id: SUGGEST_PANEL_ID,
+            title: "知意",
+            message: "常用回复点一下就发；要现成的点「生成推荐回复」",
+            contentFrame: { route: SUGGEST_PANEL_ROUTE },
+          });
+          if (probe?.panelId && String(probe.panelId) === ownerPanelId) {
+            await sdk.userInteraction.dismiss({ sessionId, id: SUGGEST_PANEL_ID });
+            suggestPanelOwners.delete(sessionId);
+            try {
+              await sdk.logger.info("输入栏面板收起了", { sessionPath });
+            } catch {}
+            return { content: [{ type: "text", text: "知意面板收起来了，要再用再点一下输入栏的知意按钮。" }] };
+          }
         }
 
         // 先读常用回复（只为了报高度）：读不到也不能链式拖垮整次点击。
@@ -5137,10 +5173,6 @@ activeFusionServiceDispose = disposeFusionService;
           }));
         } catch {}
 
-        // 核心动作：摆面板。它失败才算真失败，才值得报错给用户。
-        // 宿主 show 是按 (session, app, id) 原地 upsert 的幂等操作，
-        // 所以不再自己记「现在开着还是关着」——那张内存表跟宿主真实状态
-        // 一旦分歧，点一下只会跑一个空 dismiss，人就看到「点了没反应」。
         const shown = await sdk.userInteraction.show({
           sessionId,
           id: SUGGEST_PANEL_ID,
@@ -5156,6 +5188,7 @@ activeFusionServiceDispose = disposeFusionService;
             expanded: true,
           }),
         });
+        rememberSuggestPanel(sessionId, shown?.panelId);
 
         // 以下全是记账，一律失败不响：面板已经出来了，不能因为记不上一个 panelId
         // 就回一句报错。panelId 只用于生成后调高度，丢了最多是那一轮高度不变。
