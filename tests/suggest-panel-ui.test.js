@@ -188,14 +188,14 @@ test("输入框面板提供逐词朗读页与自定义播放器", async () => {
 test("其余该量的地方也不拍脑袋：理顺页先量再报、排队换模式马上重量", async () => {
   const script = await read("ui/assets/suggest-panel.js");
   // 理顺页第一次进来没有实测值：先量再报，不拍 420 / 550（实测 392 / 522）。
-  assert.match(script, /const measured = measureContentHeight\(\);\n    if \(measured\) polishMeasuredHeight = measured;/);
+  assert.match(script, /const measured = measureContentHeight\(\);\r?\n    if \(measured\) polishMeasuredHeight = measured;/);
   // 排队发送：待发卡跟写稿态一高一矮（实测 325 / 359），状态一换就重新量。
   assert.match(script, /const wasMode = queueMode;/);
   assert.match(script, /if \(queueMode !== wasMode && activePage === 'tools' && toolsSubView === 'queue'\) void setQueueHeight\(\);/);
   // 进排队发送先把话单拿回来再量高，不先量写稿态白缩一下。
-  assert.match(script, /await refreshQueueState\(\);\n    \/\/ 等一帧再量/);
+  assert.match(script, /await refreshQueueState\(\);\r?\n    \/\/ 等一帧再量/);
   // 格子那层的 schedulePanelHeight 也要接上（起名结果那行一冒出来就长高）。
-  assert.match(script, /if \(activePage === 'tools'\) \{\n    if \(toolsSubView === 'grid'\) void setQueueHeight\(\);/);
+  assert.match(script, /if \(activePage === 'tools'\) \{\r?\n    if \(toolsSubView === 'grid'\) void setQueueHeight\(\);/);
 });
 
 test("朗读两层的高度按实测报，不先撑到 460 / 560 再缩回去", async () => {
@@ -205,7 +205,7 @@ test("朗读两层的高度按实测报，不先撑到 460 / 560 再缩回去", 
   assert.doesNotMatch(script, /VOICE_LIST_PANEL_HEIGHT|VOICE_READER_PANEL_HEIGHT/);
   assert.match(script, /async function setVoiceHeight\(\)/);
   // 进朗读先把列表拉完，再量一次，不提前拍固定高。
-  assert.match(script, /if \(voiceReaderView\.hidden\) await loadVoiceReplies\(\{ force: true \}\);\n  await setVoiceHeight\(\);/);
+  assert.match(script, /if \(voiceReaderView\.hidden\) await loadVoiceReplies\(\{ force: true \}\);\r?\n  await setVoiceHeight\(\);/);
   // 列表填完、选一条进去、退回列表，三处都要重新量。
   const calls = (script.match(/setVoiceHeight\(\)/g) || []).length;
   assert.ok(calls >= 6, `朗读相关的高度入口都得重新量，现在只接了 ${calls} 处`);
