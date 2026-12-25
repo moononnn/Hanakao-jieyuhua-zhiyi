@@ -2,6 +2,7 @@ import { hana } from './sdk.js';
 import { activeTimingIndex, buildReaderSegments, formatTimeLabel } from './voice-reader.js';
 import { buildPolishRequest, normalizePolishSuggestions, polishStatusText } from './polish-draft.js';
 import { initQuickNotes } from './quick-notes.js';
+import { initQuickFavorites } from './quick-favorites.js';
 import { followHostTheme } from './theme-report.js';
 import { followPanelPalette } from './suggest-theme.js';
 
@@ -41,6 +42,9 @@ const ballHint = document.getElementById('ball-hint');
 const queueBackButton = document.getElementById('queue-back');
 const openNotesButton = document.getElementById('open-notes');
 const notesBackButton = document.getElementById('notes-back');
+const openFavoritesButton = document.getElementById('open-favorites');
+const favBackButton = document.getElementById('fav-back');
+const favView = document.getElementById('fav-view');
 const queueView = document.getElementById('queue-view');
 const queueTarget = document.getElementById('queue-target');
 const queueInput = document.getElementById('queue-input');
@@ -1278,23 +1282,26 @@ function measureToolsPageHeight() {
   const padBottom = panel ? (parseFloat(getComputedStyle(panel).paddingBottom) || 0) : 0;
   const need = Math.ceil(bottom + padBottom + 2);
   if (!Number.isFinite(need) || need <= 0) return TOOLS_PANEL_HEIGHT;
-  // 随手记按实际内容收高；其他小工具保持原来的最低高度。
-  const minimum = toolsSubView === 'notes' ? 160 : TOOLS_PANEL_HEIGHT;
+  // 随手记按实际内容收高；收藏有自己的列表内滚，也不吃 300 的硬下限。
+  const minimum = toolsSubView === 'notes' ? 160 : toolsSubView === 'favorites' ? 240 : TOOLS_PANEL_HEIGHT;
   return Math.max(minimum, Math.min(MAX_PANEL_HEIGHT, need));
 }
 
 async function showToolsView(sub = 'grid') {
-  const next = sub === 'voice' ? 'voice' : sub === 'queue' ? 'queue' : sub === 'notes' ? 'notes' : 'grid';
+  const next = sub === 'voice' || sub === 'queue' || sub === 'notes' || sub === 'favorites' ? sub : 'grid';
   toolsSubView = next;
   const inVoice = next === 'voice';
   const inQueue = next === 'queue';
   const inNotes = next === 'notes';
-  if (toolsGrid) toolsGrid.hidden = inVoice || inQueue || inNotes;
+  const inFav = next === 'favorites';
+  if (toolsGrid) toolsGrid.hidden = inVoice || inQueue || inNotes || inFav;
   voiceListView.hidden = !inVoice;
   if (queueView) queueView.hidden = !inQueue;
-  // 随手记那一层自己管显隐：进来就加载，出去就收起来。
+  if (favView) favView.hidden = !inFav;
+  // 随手记与收藏各自管显隐：进来就加载，出去就收起来。
   if (inNotes) quickNotes.show();
   else quickNotes.hide();
+  if (!inFav) quickFavorites.hide();
   if (!inVoice) {
     // 离开朗读：朗读器收起来，别把上一段稿子留在那儿。
     voiceReaderView.hidden = true;
@@ -1322,9 +1329,10 @@ async function showToolsView(sub = 'grid') {
     startQueuePolling();
     return;
   }
-  if (inNotes) {
-    // 随手记那层自己有多高：量真实高度，超了也不许超过宿主上限。
+  if (inNotes || inFav) {
+    // 随手记/收藏那层自己有多高：量真实高度，超了也不许超过宿主上限。
     await setPanelHeight(measureToolsPageHeight());
+    if (inFav) await quickFavorites.show();
     return;
   }
   const reading = !voiceReaderView.hidden;
@@ -1394,7 +1402,9 @@ async function showPage(page) {
   }
   toolsSubView = 'grid';
   if (toolsGrid) toolsGrid.hidden = false;
+  if (favView) favView.hidden = true;
   quickNotes.hide();
+  quickFavorites.hide();
   if (showPolish) {
     await setPanelHeight(polishPageHeight());
     schedulePanelHeight();
@@ -1414,6 +1424,8 @@ voiceBackButton?.addEventListener('click', () => void showToolsView('grid'));
 openQueueButton?.addEventListener('click', () => void showToolsView('queue'));queueBackButton?.addEventListener('click', () => void showToolsView('grid'));
 openNotesButton?.addEventListener('click', () => void showToolsView('notes'));
 notesBackButton?.addEventListener('click', () => void showToolsView('grid'));
+openFavoritesButton?.addEventListener('click', () => void showToolsView('favorites'));
+favBackButton?.addEventListener('click', () => void showToolsView('grid'));
 
 // 随手记：控制器在 ui/assets/quick-notes.js 那边，这里只把它接到面板上。
 // 面板只管两件事：给它一个「此刻是哪段对话」，以及内容变了重量一次高度。
@@ -1426,6 +1438,69 @@ const quickNotes = initQuickNotes({
     }
   },
 });
+
+const quickFavorites = initQuickFavorites({
+  hana,
+  onLayout: () => {
+    if (activePage === 'tools' && toolsSubView === 'favorites') {
+      void setPanelHeight(measureToolsPageHeight());
+    }
+  },
+});
+
+// 右键「收藏」刚存了一条：后端写 favoritePendingPick 并弹出面板。
+// 面板已开着时靠 onChanged 实时切到收藏子页；iframe 首次加载时在 main() 里查一次新鲜 pending。
+let lastPickToken = '';
+try { lastPickToken = sessionStorage.getItem('favHandledPickToken') || ''; } catch {}
+
+function rememberPickToken(token) {
+  lastPickToken = token || '';
+  try {
+    if (lastPickToken) sessionStorage.setItem('favHandledPickToken', lastPickToken);
+    else sessionStorage.removeItem('favHandledPickToken');
+  } catch {}
+}
+
+async function openFavoritesForPick() {
+  // 平时她把小工具页关掉也没关系：为了让她点这一下分类，临时把这一页亮出来（不改存储）。
+  if (!panelPageOrder.includes('tools')) {
+    panelPageOrder = [...panelPageOrder, 'tools'];
+    if (toolsTab) toolsTab.hidden = false;
+  }
+  if (activePage !== 'tools') await showPage('tools');
+  if (toolsSubView !== 'favorites') await showToolsView('favorites');
+  await quickFavorites.showPending();
+}
+
+async function checkFavoritePending() {
+  let pending = null;
+  try {
+    const response = await hana.api.fetch('/favorites/pending-pick');
+    const payload = await response.json();
+    pending = payload?.pending || null;
+  } catch {
+    return;
+  }
+  if (!pending) {
+    if (lastPickToken) {
+      rememberPickToken('');
+      if (activePage === 'tools' && toolsSubView === 'favorites') void quickFavorites.refresh();
+    }
+    return;
+  }
+  if (pending.token === lastPickToken) return;
+  rememberPickToken(pending.token);
+  // 只追刚收的（30 秒内）；以前没点完的留她自己进小工具看。
+  if (Date.now() - pending.at > 30_000) return;
+  try { await openFavoritesForPick(); } catch {}
+}
+
+try {
+  hana.storage.global.onChanged((keys) => {
+    if (!Array.isArray(keys)) return;
+    if (keys.includes('favoritePendingPick')) void checkFavoritePending();
+  });
+} catch {}
 
 // 关机那格：点一下开，再点一下取消。
 // 它不自己维护一套状态，读的是设置页、提示条同一个 /sleep-guard。
@@ -2253,6 +2328,7 @@ async function main() {
   syncPanelContext(hana.inputPanel?.getContext?.());
   hana.inputPanel?.onContextChanged?.(syncPanelContext);
   await load();
+  void checkFavoritePending();
 }
 
 main();

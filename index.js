@@ -79,7 +79,12 @@ import { registerMarketRoutes } from "./lib/market-review.js";
 // Hana 更新手记：只读官方 release 说明，挑成卡片，能追问。不读宿主应用文件、不下载安装包。
 import { registerHandbookRoutes } from "./lib/handbook-routes.js";
 import { registerQuickNotesRoutes } from "./lib/quick-notes-routes.js";
-import { createFavoritesStore } from "./lib/favorites.js";
+import {
+  FAVORITE_AUTO_PICK_KEY,
+  FAVORITE_PENDING_PICK_KEY,
+  createFavoritesStore,
+  createPendingPick,
+} from "./lib/favorites.js";
 import { registerFavoritesRoutes } from "./lib/favorites-routes.js";
 import { FAVORITE_TOOL_NAME, createFavoriteSelectionHandler } from "./lib/favorites-tool.js";
 import {
@@ -4248,9 +4253,11 @@ activeFusionServiceDispose = disposeFusionService;
     app.get("/quick-panel-config", async (c) => {
       try {
         const pages = normalizeQuickPanelPages(await sdk.storage.global.get("quickPanelPages", null));
+        const favoriteAutoPickOpen = (await sdk.storage.global.get(FAVORITE_AUTO_PICK_KEY, true)) !== false;
         return c.json({
           ok: true,
           pages,
+          favoriteAutoPickOpen,
           enabled: enabledQuickPanelPages(pages).map((page) => page.key),
           defaults: DEFAULT_QUICK_PANEL_PAGES.map((page) => page.key),
         });
@@ -4262,6 +4269,10 @@ activeFusionServiceDispose = disposeFusionService;
     app.post("/quick-panel-config", async (c) => {
       let body;
       try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没收到要改的内容。" }, 400); }
+      if (body?.pages === undefined && typeof body?.favoriteAutoPickOpen === "boolean") {
+        await sdk.storage.global.set(FAVORITE_AUTO_PICK_KEY, body.favoriteAutoPickOpen);
+        return c.json({ ok: true, favoriteAutoPickOpen: body.favoriteAutoPickOpen });
+      }
       if (!Array.isArray(body?.pages)) return c.json({ ok: false, error: "页面清单格式不对。" }, 400);
       const pages = normalizeQuickPanelPages(body.pages);
       await sdk.storage.global.set("quickPanelPages", pages);
@@ -5022,6 +5033,33 @@ activeFusionServiceDispose = disposeFusionService;
     parameters: { type: "object", additionalProperties: false, properties: {} },
     execute: createFavoriteSelectionHandler({
       store: favoritesStore,
+      // 右键收好后按「快捷面板 → 右键收藏后自动弹出选分类」决定要不要摊开面板让她点分类。
+      // 顺序：先写 pending（触发 storage.global.onChanged），再 show 面板；已存在的 iframe 走 onChanged 秒切，
+      // 首次创建的 iframe 靠 load() 读到刚写的新鲜 pending 自己落进收藏页。
+      afterSave: async ({ result, context }) => {
+        const hostSessionId = String(context?.sessionId || "").trim();
+        let sessionId = hostSessionId;
+        try {
+          if (!sessionId && context?.sessionPath) sessionId = await resolveSessionIdByPath(sdk, String(context.sessionPath)) || "";
+        } catch {}
+        const autoOpen = (await sdk.storage.global.get(FAVORITE_AUTO_PICK_KEY, true)) !== false;
+        if (!autoOpen || !sessionId) return { sessionId };
+        await sdk.storage.global.set(FAVORITE_PENDING_PICK_KEY, createPendingPick(result.item));
+        try {
+          await sdk.userInteraction.show({
+            sessionId,
+            id: SUGGEST_PANEL_ID,
+            title: "知意",
+            message: "刚收的这句放进哪个分类？点下面的分类就行",
+            contentFrame: { route: SUGGEST_PANEL_ROUTE },
+            presentation: buildPanelPresentation({ height: 360, expanded: true }),
+          });
+          return { sessionId, hintText: "已收好 · 选个分类" };
+        } catch (error) {
+          await sdk.logger.warn("右键收藏后弹面板没成，句子已经收好", { code: error?.code || "" });
+          return { sessionId };
+        }
+      },
       showHint: async ({ sessionId, text, preview }) => {
         if (!sessionId) return;
         const enabled = await currentInputButtonEnabled();

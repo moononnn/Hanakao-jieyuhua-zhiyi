@@ -6,9 +6,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
+  FAVORITE_AUTO_PICK_KEY,
+  FAVORITE_PENDING_PICK_KEY,
   FAVORITES_KEY,
   FavoritesError,
   createFavoritesStore,
+  createPendingPick,
 } from "../lib/favorites.js";
 import { registerFavoritesRoutes } from "../lib/favorites-routes.js";
 import { FAVORITE_TOOL_NAME, createFavoriteSelectionHandler } from "../lib/favorites-tool.js";
@@ -147,4 +150,70 @@ test("读存储失败或数据损坏时报错，绝不拿空库覆盖", async ()
   const store = createFavoritesStore(sdk);
   await assert.rejects(() => store.add({ text: "别写" }), (err) => err.code === "storage_corrupt");
   assert.ok(sdk.disk.get(FAVORITES_KEY).includes('"version":99'));
+});
+
+
+test("右键 afterSave 可定制提示文字并补全 sessionId，回调出错不丢已收的句子", async () => {
+  const sdk = createSdk();
+  const { store } = createHarness(sdk);
+  const hints = [];
+  const handler = createFavoriteSelectionHandler({
+    store,
+    afterSave: async ({ result, context }) => {
+      assert.equal(result.item.group, "");
+      assert.equal(context.sessionPath, "/s.jsonl");
+      return { sessionId: "resolved-s", hintText: "已收好 · 选个分类" };
+    },
+    showHint: async (hint) => hints.push(hint),
+  });
+  const res = await handler({ context: { sessionPath: "/s.jsonl", selectionText: "一句话" } });
+  assert.equal(res.isError, undefined);
+  assert.equal(hints[0].sessionId, "resolved-s");
+  assert.equal(hints[0].text, "已收好 · 选个分类");
+
+  const failing = createFavoriteSelectionHandler({
+    store,
+    afterSave: async () => { throw new Error("popup boom"); },
+    showHint: async (hint) => hints.push(hint),
+  });
+  const res2 = await failing({ context: { selectionText: "第二句" } });
+  assert.equal(res2.isError, undefined);
+  assert.equal((await store.list()).items.length, 2);
+});
+
+test("pending-pick 路由与存储：读列表附带 pending，clear 只清提示不删收藏，autoPick 开关独立持久化", async () => {
+  const sdk = createSdk();
+  const { store, call } = createHarness(sdk);
+  const added = await store.add({ text: "今晚月色真好", group: "" });
+  const pending = createPendingPick(added.item, () => 1700000000000);
+  await sdk.storage.global.set(FAVORITE_PENDING_PICK_KEY, pending);
+  await sdk.storage.global.set(FAVORITE_AUTO_PICK_KEY, false);
+
+  const listed = await call("GET", "/favorites");
+  assert.equal(listed.payload.pending.token, pending.token);
+  const got = await call("GET", "/favorites/pending-pick");
+  assert.equal(got.payload.pending.itemId, added.item.id);
+  assert.equal((await sdk.storage.global.get(FAVORITE_AUTO_PICK_KEY, true)), false);
+
+  const cleared = await call("POST", "/favorites/pending-pick/clear", {});
+  assert.equal(cleared.payload.ok, true);
+  assert.equal((await call("GET", "/favorites/pending-pick")).payload.pending, null);
+  assert.equal((await store.list()).items.length, 1, "关提示不能删收藏");
+});
+
+test("快捷面板小工具接入收藏子页与实时 pending 监听，模块可加载且全部走 textContent", async () => {
+  const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
+  const panelJs = await readFile(new URL("../ui/assets/suggest-panel.js", import.meta.url), "utf8");
+  const mod = await import("../ui/assets/quick-favorites.js");
+  assert.equal(typeof mod.initQuickFavorites, "function");
+  for (const id of ["open-favorites", "fav-view", "fav-pick-banner", "fav-pick-groups", "fav-pick-form", "fav-list"]) {
+    assert.ok(html.includes(`id="${id}"`), `缺少 #${id}`);
+  }
+  assert.ok(html.includes("<style data-fav-layout>"));
+  assert.ok(panelJs.includes("initQuickFavorites"));
+  assert.ok(panelJs.includes("sub === 'favorites'"));
+  assert.ok(panelJs.includes("hana.storage.global.onChanged"));
+  assert.ok(panelJs.includes("keys.includes('favoritePendingPick')"));
+  const qfSource = await readFile(new URL("../ui/assets/quick-favorites.js", import.meta.url), "utf8");
+  assert.ok(!qfSource.includes("innerHTML"), "收藏内容不许走 innerHTML");
 });

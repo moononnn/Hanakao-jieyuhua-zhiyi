@@ -3199,6 +3199,31 @@ if (qpJumpButton) {
   });
 }
 
+const qpFavAutoPick = document.querySelector('#qp-fav-autopick');
+
+function qpBindFavoriteAutoPick() {
+  if (!qpFavAutoPick) return;
+  for (const button of qpFavAutoPick.querySelectorAll('button[data-value]')) {
+    button.addEventListener('click', async () => {
+      const value = button.dataset.value === 'on';
+      setSegmentValue(qpFavAutoPick, value ? 'on' : 'off');
+      try {
+        const response = await hana.api.fetch('/quick-panel-config', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ favoriteAutoPickOpen: value }),
+        });
+        const payload = await response.json();
+        if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || '没存上。');
+        qpSetStatus(value ? '已开启：右键收藏后会自动弹出选分类。' : '已关闭：右键收藏只安静收好，不弹窗。');
+      } catch (error) {
+        qpSetStatus(error?.message || '没存上，再点一次。', 'bad');
+      }
+    });
+  }
+}
+qpBindFavoriteAutoPick();
+
 async function loadQuickPanelConfig() {
   if (!qpPageList) return;
   try {
@@ -3207,6 +3232,7 @@ async function loadQuickPanelConfig() {
     if (Array.isArray(payload?.pages)) {
       qpPages = payload.pages.map((page) => ({ key: page.key, enabled: page.enabled !== false }));
     }
+    setSegmentValue(qpFavAutoPick, payload?.favoriteAutoPickOpen === false ? 'off' : 'on');
   } catch {
     qpSetStatus('没读到设置，先用着上次的样子。', 'bad');
   }

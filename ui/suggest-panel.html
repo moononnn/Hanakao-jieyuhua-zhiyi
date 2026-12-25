@@ -837,6 +837,63 @@
 
     <!-- 小工具：把散在面板各处的小动作收一处。
          以后想到新的小功能，往这页的 tools-grid 里加一格就行。 -->
+    <style data-fav-layout>
+      .fav-view { gap: 8px; max-height: 430px; }
+      .fav-pick-banner {
+        border: 1px solid var(--notes-accent);
+        background: var(--notes-accent-soft);
+        border-radius: 12px;
+        padding: 9px 11px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .fav-pick-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+      .fav-pick-title { font-weight: 600; font-size: 12.5px; color: var(--notes-accent); }
+      .fav-pick-preview {
+        font-size: 12px; color: var(--notes-ink); line-height: 1.5;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
+      .fav-pick-close {
+        border: none; background: transparent; color: var(--notes-muted); cursor: pointer;
+        font: inherit; font-size: 12px; padding: 0 4px; flex: 0 0 auto;
+      }
+      .fav-pick-groups { display: flex; flex-wrap: wrap; gap: 5px; }
+      .fav-chip {
+        padding: 3px 10px; border: 1px solid var(--notes-line); border-radius: 99px;
+        background: var(--notes-paper); color: var(--notes-ink); font: inherit; font-size: 12px; cursor: pointer;
+      }
+      .fav-chip:hover:not(:disabled) { border-color: var(--notes-accent); color: var(--notes-accent); }
+      .fav-chip:disabled { opacity: .5; cursor: default; }
+      .fav-pick-new { display: flex; gap: 6px; }
+      .fav-pick-new input {
+        flex: 1 1 auto; min-width: 0; font: inherit; font-size: 12px; padding: 4px 9px;
+        border: 1px solid var(--notes-line); border-radius: 8px; background: var(--notes-paper); color: var(--notes-ink);
+      }
+      .fav-pick-new .notes-btn { padding: 4px 10px; }
+      .fav-filter-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+      .fav-list {
+        list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
+        max-height: 270px; overflow-y: auto;
+      }
+      .fav-item {
+        border: 1px solid var(--notes-line); border-radius: 10px; background: var(--notes-paper);
+        padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+      }
+      .fav-item-text { font-size: 12.5px; line-height: 1.55; color: var(--notes-ink); white-space: pre-wrap; word-break: break-word; }
+      .fav-item-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+      .fav-item-actions { display: inline-flex; align-items: center; gap: 5px; }
+      .fav-mini {
+        padding: 1px 8px; border: 1px solid var(--notes-line); border-radius: 7px; background: none;
+        color: var(--notes-muted); font: inherit; font-size: 11px; cursor: pointer;
+      }
+      .fav-mini:hover:not(:disabled) { border-color: var(--notes-accent); color: var(--notes-accent); }
+      .fav-mini.is-danger { border-color: var(--notes-warn); color: var(--notes-warn); }
+      .fav-group-tag {
+        padding: 1px 8px; border: 1px solid var(--notes-line); border-radius: 99px; background: var(--notes-accent-soft);
+        color: var(--notes-accent); font: inherit; font-size: 11px; cursor: pointer;
+      }
+    </style>
     <section id="tools-page" class="tool-page tools-page" role="tabpanel" aria-labelledby="tab-tools" hidden>
       <div id="tools-grid" class="tools-grid">
         <button id="rename-slug" class="tool-tile" type="button">
@@ -887,6 +944,17 @@
           <span class="tool-tile-body">
             <span class="tool-tile-label">随手记</span>
             <span class="tool-tile-hint">先记下来，之后再说</span>
+          </span>
+        </button>
+
+        <!-- 收藏：看右键收过的句子，按分类翻、点一下换分类。 -->
+        <button id="open-favorites" class="tool-tile" type="button">
+          <span class="tool-tile-mark" aria-hidden="true">
+            <svg viewBox="0 0 20 20"><path d="M10 3.2l2.05 4.15 4.58.67-3.31 3.23.78 4.56L10 13.6l-4.1 2.21.78-4.56-3.31-3.23 4.58-.67L10 3.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+          </span>
+          <span class="tool-tile-body">
+            <span class="tool-tile-label">收藏</span>
+            <span class="tool-tile-hint" id="fav-tile-hint">收过的句子，按分类翻</span>
           </span>
         </button>
 
@@ -1127,6 +1195,42 @@
         <ul id="notes-group-menu" class="notes-group-menu" role="listbox" aria-label="已有分组" hidden></ul>
         <ul id="notes-list" class="notes-list" aria-live="polite"></ul>
         <p id="notes-empty" class="notes-empty" hidden>还没记东西。</p>
+      </div>
+
+      <!-- 收藏：右键收好的句子在这里挑分类、翻看、复制。 -->
+      <div id="fav-view" class="notes-view fav-view" hidden>
+        <div class="notes-head">
+          <div>
+            <button id="fav-back" class="reader-back" type="button" aria-label="返回小工具">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <span>小工具</span>
+            </button>
+            <strong class="notes-title">收藏</strong>
+          </div>
+          <button id="fav-refresh" class="link-btn" type="button">刷新</button>
+        </div>
+
+        <div id="fav-pick-banner" class="fav-pick-banner" hidden>
+          <div class="fav-pick-head">
+            <span class="fav-pick-title">刚收了这句，放进哪个分类？</span>
+            <button id="fav-pick-close" class="fav-pick-close" type="button" title="先留在未分类，收起这条提示">✕</button>
+          </div>
+          <div id="fav-pick-preview" class="fav-pick-preview"></div>
+          <div id="fav-pick-groups" class="fav-pick-groups"></div>
+          <form id="fav-pick-form" class="fav-pick-new">
+            <input id="fav-pick-input" type="text" maxlength="40" placeholder="新分类名字，回车建好并放入" aria-label="新分类名字">
+            <button id="fav-pick-create" class="notes-btn notes-btn-primary" type="submit">建并放入</button>
+          </form>
+          <p class="notes-note">点分类就贴好；点右上 ✕ 就先留在「未分类」，这句已经存好了。</p>
+        </div>
+
+        <div class="notes-toolbar">
+          <input id="fav-search" class="notes-search" type="search" placeholder="搜一句…" aria-label="搜索收藏">
+        </div>
+        <div id="fav-filter-tabs" class="fav-filter-tabs" role="group" aria-label="按分类筛选"></div>
+        <p id="fav-status" class="notes-note" role="status" aria-live="polite"></p>
+        <ul id="fav-list" class="fav-list" aria-live="polite"></ul>
+        <p id="fav-empty" class="notes-empty" hidden>还没有收藏。在聊天里选中句子右键「收藏」就会收进来。</p>
       </div>
     </section>
 
