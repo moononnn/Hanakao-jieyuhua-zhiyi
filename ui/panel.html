@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./assets/shortcut-icons.css">
   <link rel="stylesheet" href="./assets/market.css">
   <link rel="stylesheet" href="./assets/handbook.css">
+  <link rel="stylesheet" href="./assets/favorites.css">
   <script src="./assets/theme-follow.js"></script>
 </head>
 <body>
@@ -539,6 +540,59 @@
               </div>
             </div>
             <p id="qp-status" class="ball-status" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+
+        <!-- 收藏：聊天里选中文字右键「收藏」的内容 -->
+        <section class="view" id="view-favorites" aria-labelledby="favorites-title">
+          <header class="view-head">
+            <h1 id="favorites-title">收藏</h1>
+            <p>在聊天里选中喜欢的句子，右键点「收藏」就会收进这里。第一次点会按宿主规矩问一次「允许读取选区文字」。</p>
+          </header>
+
+          <section class="settings-section" aria-labelledby="fav-section-title">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">藏</span>
+              <div>
+                <p class="eyebrow">选区右键收藏</p>
+                <h2 id="fav-section-title">按分类收好</h2>
+              </div>
+            </div>
+
+            <div class="fav-toolbar">
+              <input id="fav-search" class="text-input" type="search" placeholder="搜一下收过的话…" aria-label="搜索收藏">
+              <button type="button" class="model-test" id="fav-open-create">新建分类</button>
+            </div>
+
+            <form class="fav-inline-form" id="fav-create-form" hidden>
+              <input id="fav-create-input" class="text-input" type="text" maxlength="40" placeholder="分类名字，比如：温柔的、写作素材" aria-label="新分类名字">
+              <button type="submit" class="model-save" id="fav-create-submit">创建</button>
+              <button type="button" class="model-test" id="fav-create-cancel">取消</button>
+            </form>
+
+            <div class="fav-group-bar" id="fav-group-bar" role="group" aria-label="按分类筛选"></div>
+
+            <div class="fav-group-actions" id="fav-group-actions" hidden>
+              <span id="fav-group-hint"></span>
+              <div class="fav-group-actions-btns">
+                <button type="button" class="fav-btn" id="fav-rename-btn">重命名分类</button>
+                <button type="button" class="fav-btn danger" id="fav-delete-group-btn">删除分类</button>
+              </div>
+            </div>
+            <form class="fav-inline-form" id="fav-rename-form" hidden>
+              <input id="fav-rename-input" class="text-input" type="text" maxlength="40" aria-label="新的分类名字">
+              <button type="submit" class="model-save" id="fav-rename-submit">保存名字</button>
+              <button type="button" class="model-test" id="fav-rename-cancel">取消</button>
+            </form>
+            <div class="fav-inline-form" id="fav-delete-confirm" hidden>
+              <span style="font-size:12px;color:var(--muted)">确认删掉这个分类标签？里面的收藏会回到未分类。</span>
+              <button type="button" class="model-save" id="fav-delete-confirm-yes">确认删除</button>
+              <button type="button" class="model-test" id="fav-delete-confirm-no">留着</button>
+            </div>
+
+            <p class="fav-status" id="fav-status" role="status" aria-live="polite"></p>
+            <div class="fav-list" id="fav-list"></div>
+            <div class="fav-empty" id="fav-empty" hidden></div>
           </section>
         </section>
 
@@ -1120,5 +1174,6 @@
   <script type="module" src="./assets/handbook.js"></script>
   <script type="module" src="./assets/bubble-panel.js"></script>
   <script type="module" src="./assets/shortcut-icons.js"></script>
+  <script type="module" src="./assets/favorites.js"></script>
 </body>
 </html>

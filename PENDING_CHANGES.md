@@ -4,7 +4,7 @@
 
 ## 待发
 
-- （空）
+- 新增「收藏」：`manifest.json` 声明宿主选区右键项 `contextMenus`（`hana/chat.selection.contextMenu`，标题「收藏」）与权限 `app/session.read-selection`（首次点右键会弹一次读取选区授权）。新增 `lib/favorites.js`（独立存储键 `replyFavorites`，带分类列表与乐观锁，删分类只摘标签保留正文）、`lib/favorites-routes.js`、`lib/favorites-tool.js`（只存库不写聊天，收好后在输入栏知意按钮上短暂亮「已收藏 · 未分类」3.5 秒）及 `index.js` 注册。知意设置页左栏「对话」组与 `panel.html` 新增「收藏」视图（`view-favorites`）与 `ui/assets/favorites.js` / `favorites.css`：分类筛选胶囊、新建/重命名/删分类、搜索、单条下拉换分类（含就地新建分类）、改字、置顶、复制、二次确认删除；停留该页时 4 秒静默同步。测试：新增 `tests/favorites.test.js`，更新 `tests/app-tool.test.js` 的右键菜单断言；manifest 版本升至 `0.10.0-dev.1`。真机右键点击与选区权限弹窗待实机验收。
 
 ## 记着但不在待发里的
 

@@ -235,9 +235,11 @@ async function registeredTool(mock) {
   return mock.registration;
 }
 
-test("no longer declares a chat-selection context menu or a read-aloud status item", async () => {
+test("declares only the favorite chat-selection menu, not the old read-aloud menu or status", async () => {
   const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
-  assert.equal(manifest.contributes.ui.contextMenus, undefined, "聊天区右键朗读已撤掉");
+  assert.deepEqual(manifest.contributes.ui.contextMenus, [
+    { id: "favorite-selection", title: "收藏", surface: "hana/chat.selection.contextMenu", toolName: "jiegehua.zhiyi_favorite_reply" },
+  ], "聊天区右键朗读已撤掉，只保留收藏");
   assert.equal(manifest.contributes.ui.messageActions, undefined, "朗读入口已从回复末尾移入输入框面板");
   assert.equal(manifest.contributes.ui.inputStatus.some((item) => item.id === "read-aloud-status"), false, "输入栏不再摆「就绪」状态位");
   assert.ok(manifest.contributes.ui.inputStatus.some((item) => item.id === "zhiyi-suggest"), "知意按钮要留着");

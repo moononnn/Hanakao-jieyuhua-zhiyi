@@ -79,6 +79,9 @@ import { registerMarketRoutes } from "./lib/market-review.js";
 // Hana 更新手记：只读官方 release 说明，挑成卡片，能追问。不读宿主应用文件、不下载安装包。
 import { registerHandbookRoutes } from "./lib/handbook-routes.js";
 import { registerQuickNotesRoutes } from "./lib/quick-notes-routes.js";
+import { createFavoritesStore } from "./lib/favorites.js";
+import { registerFavoritesRoutes } from "./lib/favorites-routes.js";
+import { FAVORITE_TOOL_NAME, createFavoriteSelectionHandler } from "./lib/favorites-tool.js";
 import {
   maskCustomModelConfig,
   mergeCustomModelConfig,
@@ -3335,6 +3338,7 @@ activeFusionServiceDispose = disposeFusionService;
   if (!bubbleDisabledAtLoad) bubbleInstaller.start();
   let bubbleRuntimeHits = 0;
   const shortcutIcons = createShortcutIcons(sdk);
+  const favoritesStore = createFavoritesStore(sdk);
 
   await sdk.routes.register((app) => {
     // 任何路由抛出都换成 JSON + 一行日志。
@@ -3443,6 +3447,7 @@ activeFusionServiceDispose = disposeFusionService;
     registerMarketRoutes(app, sdk, createMarketCatalog(sdk));
     registerHandbookRoutes(app, sdk);
     registerQuickNotesRoutes(app, sdk);
+    registerFavoritesRoutes(app, sdk, favoritesStore);
 
     app.get("/permission-status", async (c) => {
       try {
@@ -5007,6 +5012,43 @@ activeFusionServiceDispose = disposeFusionService;
   // 面板里有常用回复（点一下就发）和一个「生成推荐回复」按钮——生成这一步由她点，
   // 才轮到调模型，也才轮到花钱；点按钮本身不花钱。
   // 走 ui-actions 通道，不进模型车道：模型看不见这个工具，只有人点得到。
+  // 聊天选区右键「收藏」：只存库，不往会话里写消息。
+  // 提示走输入栏知意按钮的文字覆盖，3.5 秒后清回默认图标；inputStatus 声明未投影好时静默跳过。
+  const favoriteHintTimers = new Map();
+  await sdk.tools.register({
+    name: FAVORITE_TOOL_NAME,
+    description: "在聊天里选中文字后右键点「收藏」时调用：把选中的文字收进知意的收藏夹（默认进未分类）。不往对话里发送任何内容。",
+    sessionPermission: { readOnly: false },
+    parameters: { type: "object", additionalProperties: false, properties: {} },
+    execute: createFavoriteSelectionHandler({
+      store: favoritesStore,
+      showHint: async ({ sessionId, text, preview }) => {
+        if (!sessionId) return;
+        const enabled = await currentInputButtonEnabled();
+        if (!enabled) return;
+        if (favoriteHintTimers.has(sessionId)) clearTimeout(favoriteHintTimers.get(sessionId));
+        await sdk.inputStatus.set({
+          sessionId,
+          id: SUGGEST_INPUT_STATUS_ID,
+          visible: true,
+          text,
+          tooltip: preview ? `已收进知意「收藏」：${preview}` : "已收进知意「收藏」",
+        });
+        const timer = setTimeout(() => {
+          favoriteHintTimers.delete(sessionId);
+          void sdk.inputStatus.set({
+            sessionId,
+            id: SUGGEST_INPUT_STATUS_ID,
+            visible: true,
+            tooltip: "推荐几句、帮你理顺、念给你听",
+          }).catch(() => {});
+        }, 3500);
+        timer.unref?.();
+        favoriteHintTimers.set(sessionId, timer);
+      },
+    }),
+  });
+
   await sdk.tools.register({
     name: "jiegehua.zhiyi_suggest",
     description: "在输入栏的「知意」按钮上被点开时：在输入框上方摆出知意面板（已经摆着就原地刷新），里面有常用回复和「生成推荐回复」按钮。",
