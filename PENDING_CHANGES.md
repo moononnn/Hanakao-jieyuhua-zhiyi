@@ -16,6 +16,7 @@
 - 面板打开不再往下缩（`0.10.0-dev.10`）：上一版为了不切卡片给小工具页初值留了余量（368 = 实测 361 + 7），面板一开页面自量完报 361，高度被收回 7px，看着就是「整个面板打开先往下缩一下」；理顺页同理（400 对实测 392）。`lib/suggest-panel.js` 的 `estimatePanelHeight` 改成与页面自量一分不差：小工具页 361、理顺页 392（无头 Edge 按真实 CSS/HTML 量：小工具页 400 宽以上恒 361，380 宽 378，360 及以下 394；更窄时页面会自己补高）。测试：`tests/suggest-panel.test.js` 那条从「不得矮于实测」改成必须相等。真机观感待验。
 - 朗读面板不再先撑长再缩回（`0.10.0-dev.11`）：进朗读时拍的是写死的 460，退到列表时也拍 460，阅读页拍 560；真需要的只有：回复列表 8 条 448（无头 Edge 实测，420~720 宽同值）、3 条 386、1 条 271、0 条 220，阅读页随窗宽与字数 554~603。现在 `ui/assets/suggest-panel.js` 新增 `setVoiceHeight()`（rAF + `measureToolsPageHeight`），进朗读先等 `loadVoiceReplies` 拉完再量（不在加载中提前拍高），列表填完、选一条进阅读页、全文取回、点朗读、退回列表都重新量；`watchPanelHeight` 在列表还在读（`voiceLoading`）时不插手；`measureToolsPageHeight` 的 `minimum` 给 `voice` 160（空列表只两百出头，不吃 300 下限）。删掉 `VOICE_LIST_PANEL_HEIGHT` / `VOICE_READER_PANEL_HEIGHT`。测试：`tests/suggest-panel-ui.test.js` 新增一条。真机观感待验。
 - 把面板其余高度接口也扫一遍（`0.10.0-dev.12`）：① 理顺页第一次进去先量再报（无头 Edge 实测 392），不再拍 420 / 550 再被收回来；② 推荐页切回来也先量再报，不依赖 220 旧值和 `context.presentation.height`；③ 排队发送：进页先把话单拿回来再量高（有排上的会直接进待发卡 325，写稿态 359），`applyQueueState` 在模式换了时立刻 `setQueueHeight()`，不等 1.2 秒后的校对；④ `schedulePanelHeight` 接上小工具格子那层（起名结果那行一冒出来就量，以前只靠校对）；⑤ `lib/suggest-panel.js` 的 `estimatePanelHeight` 推荐句每行 52 → 66（实测 1 条 256、3 条 390、4 条 457），生成完 updatePanel 报的数跟页面对得上。测试：`tests/suggest-panel.test.js` 加 66/行那条，`tests/suggest-panel-ui.test.js` 加一条结构断言。真机观感待验。
+- 收藏顶部分类条的按钮改叫「新建并放入」（`0.10.0-dev.13`）：原来的「建并放入」读着别扭，按钮改成「新建并放入」，旁边输入框 placeholder 也跟着改成「新分类名字，回车新建并放入」（`ui/suggest-panel.html`）。
 
 ## 记着但不在待发里的
 
