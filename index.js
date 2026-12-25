@@ -3340,6 +3340,45 @@ activeFusionServiceDispose = disposeFusionService;
   let bubbleRuntimeHits = 0;
   const shortcutIcons = createShortcutIcons(sdk);
   const favoritesStore = createFavoritesStore(sdk);
+  // 收藏的「收自哪段对话」：拿着会话编号/路径去问宿主要展示名。
+  // 查到的名字缓存 60 秒，面板每次打开不会把每条收藏都再去问一遍；查不到就空串，不编名字。
+  const favoriteSessionTitles = new Map();
+  async function resolveFavoriteSessionTitle({ sessionId = "", sessionPath = "" } = {}) {
+    const sid = String(sessionId || "").trim();
+    const sp = String(sessionPath || "").trim();
+    if (!sid && !sp) return "";
+    const cacheKey = sid || sp;
+    const cached = favoriteSessionTitles.get(cacheKey);
+    if (cached && Date.now() - cached.at < 60_000) return cached.title;
+    let title = "";
+    const readTitleById = async (id) => {
+      if (!id) return "";
+      try {
+        const got = await sdk.bus.request("session:get", { scope: "all", sessionId: id }, { timeoutMs: 4_000 });
+        const row = got?.session || got;
+        return String(row?.title || "").trim();
+      } catch { return ""; }
+    };
+    if (sid) title = await readTitleById(sid);
+    if (!title && !sid && sp) {
+      // 右键那一支有时候只落了路径：先从名单里把编号找出来，再直查。
+      try { title = await readTitleById(await resolveSessionIdByPath(sdk, sp)); } catch {}
+    }
+    if (!title) {
+      // 最后的兵：续接索引里本来就带着会话抬头（含账本认得的会话）。
+      try {
+        const target = await resolveResumeTarget({ sessionId: sid, sessionPath: sp });
+        title = String(target?.title || "").trim();
+      } catch {}
+    }
+    title = title.slice(0, 120);
+    favoriteSessionTitles.set(cacheKey, { at: Date.now(), title });
+    if (favoriteSessionTitles.size > 300) {
+      const first = favoriteSessionTitles.keys().next();
+      if (!first.done) favoriteSessionTitles.delete(first.value);
+    }
+    return title;
+  }
   // 输入栏知意按钮的开合账：sessionId → 最近一次 show 拿到的 panelId。
   // 只用来对「这一下算开还是算收」：宿主 show 是按 (session, app, id) 原地
   // upsert，面板还开着时返回的是同一个 panelId；被叉叉或宿主收掉之后再 show
@@ -3454,7 +3493,7 @@ activeFusionServiceDispose = disposeFusionService;
     registerMarketRoutes(app, sdk, createMarketCatalog(sdk));
     registerHandbookRoutes(app, sdk);
     registerQuickNotesRoutes(app, sdk);
-    registerFavoritesRoutes(app, sdk, favoritesStore);
+    registerFavoritesRoutes(app, sdk, favoritesStore, { resolveSessionTitle: resolveFavoriteSessionTitle });
 
     app.get("/permission-status", async (c) => {
       try {

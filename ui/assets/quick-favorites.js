@@ -31,6 +31,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
   let query = "";
   let editingId = "";
   let editingTextId = "";
+  let editingNoteId = "";
   let statusTimer = null;
   const confirmDeleteIds = new Map();
 
@@ -148,6 +149,85 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
     return wrap;
   }
 
+  function formatWhen(ts) {
+    const ms = Number(ts);
+    if (!Number.isFinite(ms) || ms <= 0) return "";
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    const day = d.getFullYear() === new Date().getFullYear()
+      ? `${d.getMonth() + 1}月${d.getDate()}日`
+      : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    return `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function focusEditor(itemId, selector) {
+    const area = listEl.querySelector(`.fav-item[data-id="${itemId}"] ${selector}`);
+    if (area) { try { area.focus({ preventScroll: true }); } catch {} }
+  }
+
+  function renderNoteEditor(item) {
+    const form = doc.createElement("form");
+    form.className = "fav-text-form fav-note-form";
+    const area = doc.createElement("textarea");
+    area.className = "notes-edit-text fav-text-area fav-note-area";
+    area.rows = 2;
+    area.value = item.note || "";
+    area.spellcheck = false;
+    area.maxLength = 2000;
+    area.placeholder = "写点当时为什么收下这句；留空保存就是清掉批注";
+    area.setAttribute("aria-label", "批注");
+    area.title = "Ctrl+Enter 保存，Esc 取消";
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        editingNoteId = "";
+        render();
+        notifyLayout();
+        return;
+      }
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        void saveItemNote(item, area.value);
+      }
+    });
+    const row = doc.createElement("div");
+    row.className = "fav-text-form-actions";
+    const save = doc.createElement("button");
+    save.type = "submit";
+    save.className = "notes-btn notes-btn-primary";
+    save.textContent = "保存批注";
+    const cancel = doc.createElement("button");
+    cancel.type = "button";
+    cancel.className = "notes-btn";
+    cancel.textContent = "取消";
+    cancel.addEventListener("click", () => { editingNoteId = ""; render(); notifyLayout(); });
+    row.append(save, cancel);
+    form.append(area, row);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void saveItemNote(item, area.value);
+    });
+    return form;
+  }
+
+  async function saveItemNote(item, value) {
+    if (busy) return;
+    const note = String(value ?? "").trim();
+    if (note === (item.note || "")) { editingNoteId = ""; render(); notifyLayout(); return; }
+    busy = true;
+    try {
+      await api("/favorites/update", "POST", { id: item.id, revision: item.revision, note });
+      editingNoteId = "";
+      busy = false;
+      await reloadAndRender();
+      setStatus(note ? "批注存好了。" : "批注清掉了。", "ok");
+    } catch (error) {
+      busy = false;
+      // 存失败不动输入框，刚打的字留在原地重试。
+      setStatus(error?.message || "批注没存上，再试一下。", "warn");
+    }
+  }
+
   function renderTextEditor(item) {
     const form = doc.createElement("form");
     form.className = "fav-text-form";
@@ -231,30 +311,27 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
       const text = doc.createElement("div");
       text.className = "fav-item-text";
       text.textContent = item.text;
-      text.title = "点一下改这句";
-      text.tabIndex = 0;
-      text.setAttribute("role", "button");
-      text.setAttribute("aria-label", "点一下修改这句收藏");
-      const startEdit = () => {
-        // 已经在改这句时不重建，免得把刚打的字冲掉。
-        if (editingTextId === item.id) return;
-        editingTextId = item.id;
-        editingId = "";
-        render();
-        notifyLayout();
-        const area = listEl.querySelector(`.fav-item[data-id="${item.id}"] .fav-text-area`);
-        if (area) {
-          try {
-            area.focus({ preventScroll: true });
-            area.setSelectionRange(area.value.length, area.value.length);
-          } catch {}
-        }
-      };
-      text.addEventListener("click", startEdit);
-      text.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); startEdit(); }
-      });
       li.appendChild(text);
+
+      if (item.note) {
+        const note = doc.createElement("div");
+        note.className = "fav-item-note";
+        const label = doc.createElement("span");
+        label.className = "fav-note-label";
+        label.textContent = "批注";
+        const body = doc.createElement("span");
+        body.className = "fav-note-body";
+        body.textContent = item.note;
+        note.append(label, body);
+        li.appendChild(note);
+      }
+
+      const meta = doc.createElement("div");
+      meta.className = "fav-item-meta";
+      const when = formatWhen(item.createdAt);
+      const from = item.sessionTitle ? `收自「${item.sessionTitle}」` : "收自的对话没查到名字";
+      meta.textContent = [when, from].filter(Boolean).join(" · ");
+      li.appendChild(meta);
 
       const row = doc.createElement("div");
       row.className = "fav-item-row";
@@ -269,6 +346,23 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
       const actions = doc.createElement("div");
       actions.className = "fav-item-actions";
       actions.appendChild(btn("复制", () => copyItem(item, li)));
+      actions.appendChild(btn("编辑", () => {
+        // 编辑是刻意动作：点按钮才展开，平时正文只读，手滑刮到也不会动原句。
+        editingTextId = editingTextId === item.id ? "" : item.id;
+        editingId = "";
+        editingNoteId = "";
+        render();
+        notifyLayout();
+        if (editingTextId) focusEditor(item.id, ".fav-text-area");
+      }));
+      actions.appendChild(btn(item.note ? "改批注" : "加批注", () => {
+        editingNoteId = editingNoteId === item.id ? "" : item.id;
+        editingId = "";
+        editingTextId = "";
+        render();
+        notifyLayout();
+        if (editingNoteId) focusEditor(item.id, ".fav-note-area");
+      }));
       actions.appendChild(btn(item.pinned ? "取消置顶" : "置顶", () => togglePin(item)));
       const confirming = confirmDeleteIds.has(item.id);
       const del = btn(confirming ? "再点删除" : "删除", () => removeItem(item), confirming ? "fav-mini is-danger" : "fav-mini");
@@ -278,6 +372,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
 
       if (editingId === item.id) li.appendChild(renderGroupEditor(item));
       if (editingTextId === item.id) li.appendChild(renderTextEditor(item));
+      if (editingNoteId === item.id) li.appendChild(renderNoteEditor(item));
       listEl.appendChild(li);
     }
   }

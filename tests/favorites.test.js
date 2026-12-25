@@ -255,15 +255,68 @@ test("输入框面板复制走页面原生 execCommand，不管宿主 clipboard 
   assert.equal(selectNodeContents(null, selDoc), false);
 });
 
-test("小工具收藏页点正文就能改字，改完走 /favorites/update 落盘；复制先走页面原生复制", async () => {
+test("小工具收藏页：正文只读，编辑/批注都走按钮；带时间与来源对话；复制先走页面原生复制", async () => {
   const qfSource = await readFile(new URL("../ui/assets/quick-favorites.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
-  assert.ok(qfSource.includes("点一下改这句"), "点正文就能改，不另挂按钮");
+  assert.ok(!qfSource.includes("点一下改这句"), "正文要恢复只读，不能点一下就改");
+  assert.ok(qfSource.includes('btn("编辑"'), "编辑走小按钮");
+  assert.ok(qfSource.includes("加批注") && qfSource.includes("改批注"), "批注入口");
+  assert.ok(qfSource.includes("saveItemNote") && qfSource.includes("保存批注"));
+  assert.ok(qfSource.includes("sessionTitle"), "收藏要显示收自哪段对话");
+  assert.ok(qfSource.includes("formatWhen(item.createdAt)"), "收藏要显示当时的时间");
   assert.ok(qfSource.includes("保存修改"));
   assert.ok(qfSource.includes("saveItemText"));
   assert.ok(qfSource.includes("copyTextInPage(item.text)"), "复制先走页面原生复制，不直接撞宿主剪贴板限制");
   assert.ok(html.includes(".fav-text-form"));
   assert.ok(html.includes("fav-text-area"));
+  assert.ok(html.includes(".fav-item-note") && html.includes(".fav-item-meta"));
   const updateRoute = await readFile(new URL("../lib/favorites-routes.js", import.meta.url), "utf8");
   assert.ok(updateRoute.includes("/favorites/update"));
+});
+
+test("批注：能存能改能清，超长拒收；旧数据没有 note 字段也能读成空串", async () => {
+  const sdk = createSdk();
+  // 模拟旧版落盘数据（没有 note 字段）
+  sdk.disk.set(FAVORITES_KEY, JSON.stringify({
+    version: 1, groups: [],
+    items: [{
+      id: "old-1", text: "旧收藏", group: "", pinned: false, createdAt: 1000, updatedAt: 1000, revision: 1,
+      source: { sessionId: "s1", sessionPath: "/a.jsonl", agentId: "" },
+    }],
+  }));
+  const { store } = createHarness(sdk);
+  const listed = await store.list();
+  assert.equal(listed.items[0].note, "", "旧数据读进来要补 note 空串");
+
+  const noted = await store.update({ id: "old-1", revision: 1, note: "  当时很喜欢这句  " });
+  assert.equal(noted.item.note, "当时很喜欢这句", "批注存下来会去掉首尾空白");
+  assert.equal(noted.item.text, "旧收藏", "改批注不动原句");
+  assert.equal(noted.item.revision, 2);
+
+  await assert.rejects(() => store.update({ id: "old-1", revision: 2, note: "x".repeat(2001) }), (err) => err.code === "note_too_long");
+  const cleared = await store.update({ id: "old-1", revision: 2, note: "   " });
+  assert.equal(cleared.item.note, "", "留空保存就是清掉批注");
+});
+
+test("收藏列表顺带带上来源对话的名字；查不到就空串，不影响收藏", async () => {
+  const sdk = createSdk();
+  const store = createFavoritesStore(sdk);
+  const added = await store.add({ text: "一句话", source: { sessionId: "sess_1", sessionPath: "/x.jsonl", agentId: "" } });
+  assert.ok(added.item.id);
+  const routes = {};
+  const app = { get(path, fn) { routes[`GET ${path}`] = fn; }, post(path, fn) { routes[`POST ${path}`] = fn; } };
+  const ctx = (q) => ({ req: { json: async () => ({}) }, json: (obj) => ({ obj }) });
+  registerFavoritesRoutes(app, sdk, store, {
+    resolveSessionTitle: async ({ sessionId }) => (sessionId === "sess_1" ? "茶话会捏性格" : ""),
+  });
+  const res = await routes["GET /favorites"](ctx());
+  assert.equal(res.obj.items[0].sessionTitle, "茶话会捏性格");
+
+  // 解析器抛错时不把整个列表带垮
+  const routes2 = {};
+  const app2 = { get(path, fn) { routes2[`GET ${path}`] = fn; }, post() {} };
+  registerFavoritesRoutes(app2, sdk, store, { resolveSessionTitle: async () => { throw new Error("bus down"); } });
+  const res2 = await routes2["GET /favorites"](ctx());
+  assert.equal(res2.obj.items[0].sessionTitle, "");
+  assert.equal(res2.obj.items.length, 1);
 });

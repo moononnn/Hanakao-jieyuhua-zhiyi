@@ -11,6 +11,7 @@
 - 修收藏小工具两处（`0.10.0-dev.3`）：① 输入框面板挂载位不放行宿主 `clipboard.writeText`（报 not allowed in input-panel slots），「复制」改走页面原生复制（新增 `ui/assets/panel-copy.js`：临时只读 textarea + `execCommand('copy')`，失败再退回宿主接口，再不行选中正文提示按 Ctrl+C）；② 小工具「收藏」每条补「改字」（行内 textarea + 保存修改/取消，走 `/favorites/update` 改正文，失败保留输入框不冲掉已打的字）与 `.fav-text-form` 样式。测试：`tests/favorites.test.js` 新增 2 项。真机复制与改字待实机验收。
 - 收藏小工具改字改成点正文就地改（`0.10.0-dev.4`）：去掉「改字」按钮，点收藏那句文字（或键盘聚焦后回车）就展开 textarea 编辑，Ctrl+Enter 保存、Esc 取消，改失败保留已打的字；正文 hover 有淡底提示可点。测试更新 1 项。真机点击改字待验收。
 - 小工具「关机」格子加 `tool-tile-wide` 横跨两列（`0.10.0-dev.5`）：加了「收藏」格后一共 7 格，关机本来落单在左列；现在用回原有的 `.tool-tile-wide` 变成整行长条（`grid-column: 1 / -1`，提示靠右）。测试：`tests/suggest-panel-ui.test.js` 补 2 条断言。真机观感待验收。
+- 收藏补三样（`0.10.0-dev.8`）：① 正文恢复只读，编辑改回行内小按钮「编辑」（不再点正文就改）；② 新增「批注」字段（`note`，上限 2000 字，`/favorites/update` 可存/改/清，旧数据读入补空串），小工具与设置页收藏视图都显示批注和入口；③ 每条收藏显示收藏时间（`createdAt`）与收自哪段对话：后端接入 `resolveSessionTitle`（`session:get` 按编号查会话名，缓存 60 秒，拿不到再走续接索引），`GET /favorites`、`/favorites/update`、`/favorites/delete`、分组三条路由的返回都附带 `sessionTitle`。设置页那页的按钮「改字」也改叫「编辑」。测试：`tests/favorites.test.js` 改 1 项新增 2 项（批注校验/旧数据、标题注入与解析失败兑底）。真机看名字能不能查到待验。
 
 ## 记着但不在待发里的
 

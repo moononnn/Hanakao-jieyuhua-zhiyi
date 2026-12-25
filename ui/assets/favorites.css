@@ -105,6 +105,25 @@
   color: var(--muted);
   font-size: 11px;
 }
+.fav-note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--pink);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.fav-note-label {
+  flex: none;
+  color: var(--pink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.fav-note-body { white-space: pre-wrap; word-break: break-word; }
+.fav-note-area { min-height: 76px; }
 .fav-card-foot {
   display: flex;
   flex-wrap: wrap;

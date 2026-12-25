@@ -158,7 +158,14 @@ if (root) {
     const text = el('p', 'fav-text', item.text);
     card.append(text);
 
-    const meta = el('div', 'fav-meta', `${formatTime(item.createdAt)} 收进来${item.pinned ? ' · 已置顶' : ''}`);
+    if (item.note) {
+      const note = el('div', 'fav-note');
+      note.append(el('span', 'fav-note-label', '批注'), el('span', 'fav-note-body', item.note));
+      card.append(note);
+    }
+
+    const from = item.sessionTitle ? ` · 收自「${item.sessionTitle}」` : '';
+    const meta = el('div', 'fav-meta', `${formatTime(item.createdAt)} 收进来${from}${item.pinned ? ' · 已置顶' : ''}`);
     card.append(meta);
 
     const foot = el('div', 'fav-card-foot');
@@ -181,11 +188,13 @@ if (root) {
     pinBtn.type = 'button';
     const copyBtn = el('button', 'fav-btn', '复制');
     copyBtn.type = 'button';
-    const editBtn = el('button', 'fav-btn', '改字');
+    const editBtn = el('button', 'fav-btn', '编辑');
     editBtn.type = 'button';
+    const noteBtn = el('button', 'fav-btn', item.note ? '改批注' : '加批注');
+    noteBtn.type = 'button';
     const delBtn = el('button', 'fav-btn danger', '删除');
     delBtn.type = 'button';
-    actions.append(pinBtn, copyBtn, editBtn, delBtn);
+    actions.append(pinBtn, copyBtn, editBtn, noteBtn, delBtn);
     foot.append(actions);
     card.append(foot);
 
@@ -216,6 +225,34 @@ if (root) {
     editCancel.addEventListener('click', () => { editForm.hidden = true; });
     editForm.append(area, editSave, editCancel);
     card.append(editForm);
+
+    const noteForm = el('form', 'fav-inline-form fav-note-form');
+    noteForm.hidden = true;
+    const noteArea = el('textarea', 'fav-edit-area fav-note-area');
+    noteArea.value = item.note || '';
+    noteArea.maxLength = 2000;
+    noteArea.placeholder = '写点当时为什么收下这句；留空保存就是清掉批注';
+    noteArea.setAttribute('aria-label', '批注');
+    const noteSave = el('button', 'model-save', '保存批注');
+    noteSave.type = 'submit';
+    const noteCancel = el('button', 'model-test', '取消');
+    noteCancel.type = 'button';
+    noteCancel.addEventListener('click', () => { noteForm.hidden = true; });
+    noteForm.append(noteArea, noteSave, noteCancel);
+    card.append(noteForm);
+    noteBtn.addEventListener('click', () => {
+      noteForm.hidden = !noteForm.hidden;
+      if (!noteForm.hidden) noteArea.focus();
+    });
+    noteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const note = noteArea.value.trim();
+      await runAction(async () => {
+        const data = await api('/favorites/update', { id: item.id, revision: item.revision, note });
+        applyPayload({ ...data, items: state.items.map((row) => (row.id === data.item.id ? data.item : row)) });
+        render();
+      }, note ? '批注存好了' : '批注清掉了');
+    });
 
     select.addEventListener('change', async () => {
       if (select.value === NEW_GROUP_VALUE) {
