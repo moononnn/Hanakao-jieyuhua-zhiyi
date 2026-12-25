@@ -255,10 +255,10 @@ test("输入框面板复制走页面原生 execCommand，不管宿主 clipboard 
   assert.equal(selectNodeContents(null, selDoc), false);
 });
 
-test("小工具收藏页能改字，改完走 /favorites/update 落盘；复制先走页面原生复制", async () => {
+test("小工具收藏页点正文就能改字，改完走 /favorites/update 落盘；复制先走页面原生复制", async () => {
   const qfSource = await readFile(new URL("../ui/assets/quick-favorites.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
-  assert.ok(qfSource.includes("改字"));
+  assert.ok(qfSource.includes("点一下改这句"), "点正文就能改，不另挂按钮");
   assert.ok(qfSource.includes("保存修改"));
   assert.ok(qfSource.includes("saveItemText"));
   assert.ok(qfSource.includes("copyTextInPage(item.text)"), "复制先走页面原生复制，不直接撞宿主剪贴板限制");

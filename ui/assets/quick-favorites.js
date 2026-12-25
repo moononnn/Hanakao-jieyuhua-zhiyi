@@ -158,6 +158,20 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
     area.spellcheck = false;
     area.maxLength = 20000;
     area.setAttribute("aria-label", "收藏正文");
+    area.title = "Ctrl+Enter 保存，Esc 取消";
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        editingTextId = "";
+        render();
+        notifyLayout();
+        return;
+      }
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        void saveItemText(item, area.value);
+      }
+    });
     const row = doc.createElement("div");
     row.className = "fav-text-form-actions";
     const save = doc.createElement("button");
@@ -217,6 +231,29 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
       const text = doc.createElement("div");
       text.className = "fav-item-text";
       text.textContent = item.text;
+      text.title = "点一下改这句";
+      text.tabIndex = 0;
+      text.setAttribute("role", "button");
+      text.setAttribute("aria-label", "点一下修改这句收藏");
+      const startEdit = () => {
+        // 已经在改这句时不重建，免得把刚打的字冲掉。
+        if (editingTextId === item.id) return;
+        editingTextId = item.id;
+        editingId = "";
+        render();
+        notifyLayout();
+        const area = listEl.querySelector(`.fav-item[data-id="${item.id}"] .fav-text-area`);
+        if (area) {
+          try {
+            area.focus({ preventScroll: true });
+            area.setSelectionRange(area.value.length, area.value.length);
+          } catch {}
+        }
+      };
+      text.addEventListener("click", startEdit);
+      text.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); startEdit(); }
+      });
       li.appendChild(text);
 
       const row = doc.createElement("div");
@@ -232,16 +269,6 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
       const actions = doc.createElement("div");
       actions.className = "fav-item-actions";
       actions.appendChild(btn("复制", () => copyItem(item, li)));
-      actions.appendChild(btn("改字", () => {
-        editingTextId = editingTextId === item.id ? "" : item.id;
-        editingId = "";
-        render();
-        notifyLayout();
-        if (editingTextId) {
-          const area = listEl.querySelector(`.fav-item[data-id="${item.id}"] .fav-text-area`);
-          if (area) { try { area.focus({ preventScroll: true }); } catch {} }
-        }
-      }));
       actions.appendChild(btn(item.pinned ? "取消置顶" : "置顶", () => togglePin(item)));
       const confirming = confirmDeleteIds.has(item.id);
       const del = btn(confirming ? "再点删除" : "删除", () => removeItem(item), confirming ? "fav-mini is-danger" : "fav-mini");
