@@ -412,7 +412,13 @@ function watchPanelHeight() {
   heightWatchTimer = setInterval(() => {
     if (document.hidden) return;
     let target = 0;
-    if (activePage === 'tools') target = measureToolsPageHeight();
+    if (activePage === 'tools') {
+      // 收藏首次还在加载时先不量：空列表量出来只有 240，会先把面板缩一下。
+      if (toolsSubView === 'favorites') {
+        if (typeof quickFavorites === 'undefined' || !quickFavorites.isReady()) return;
+      }
+      target = measureToolsPageHeight();
+    }
     else if (activePage === 'recommend' || activePage === 'polish') target = measureContentHeight();
     if (!target) return;
     if (Math.abs(target - window.innerHeight) <= 3) return;
@@ -1329,10 +1335,16 @@ async function showToolsView(sub = 'grid') {
     startQueuePolling();
     return;
   }
-  if (inNotes || inFav) {
-    // 随手记/收藏那层自己有多高：量真实高度，超了也不许超过宿主上限。
+  if (inNotes) {
+    // 随手记那层自己有多高：量真实高度，超了也不许超过宿主上限。
     await setPanelHeight(measureToolsPageHeight());
-    if (inFav) await quickFavorites.show();
+    return;
+  }
+  if (inFav) {
+    // 收藏不等空视图先量：那会儿列表还是空的，量出来只有 240，面板会先缩一下再长回去。
+    // 等一帧再去加载，数据渲染完 quickFavorites 自己回调 onLayout 报准确高度。
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    await quickFavorites.show();
     return;
   }
   const reading = !voiceReaderView.hidden;
@@ -1442,7 +1454,7 @@ const quickNotes = initQuickNotes({
 const quickFavorites = initQuickFavorites({
   hana,
   onLayout: () => {
-    if (activePage === 'tools' && toolsSubView === 'favorites') {
+    if (activePage === 'tools' && toolsSubView === 'favorites' && quickFavorites.isReady()) {
       void setPanelHeight(measureToolsPageHeight());
     }
   },

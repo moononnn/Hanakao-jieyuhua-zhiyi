@@ -7,7 +7,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
   const doc = document;
   const byId = (id) => doc.getElementById(`fav-${id}`);
   const view = byId("view");
-  if (!view) return { show() {}, hide() {}, async refresh() {}, async showPending() {} };
+  if (!view) return { show() {}, hide() {}, isReady: () => true, async refresh() {}, async showPending() {} };
 
   const banner = byId("pick-banner");
   const previewEl = byId("pick-preview");
@@ -23,6 +23,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
 
   let visible = false;
   let loading = false;
+  let ready = false;
   let busy = false;
   let groups = [];
   let items = [];
@@ -385,6 +386,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
 
   async function reloadAndRender() {
     await loadData();
+    ready = true;
     const hint = doc.getElementById("fav-tile-hint");
     if (hint) hint.textContent = items.length ? `收过的 ${items.length} 句，按分类翻` : "收过的句子，按分类翻";
     if (visible) render();
@@ -554,11 +556,15 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
     hide() {
       visible = false;
     },
+    isReady() {
+      return ready;
+    },
     async refresh() {
       await reloadAndRender();
     },
     async showPending() {
       await loadData();
+      ready = true;
       if (visible) render();
       notifyLayout();
       // 预览区滚到最上，保证顶部横条看得见。

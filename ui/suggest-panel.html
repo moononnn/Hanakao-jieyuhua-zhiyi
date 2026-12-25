@@ -889,6 +889,9 @@
       .fav-note-body { white-space: pre-wrap; word-break: break-word; }
       .fav-item-meta { font-size: 11px; color: var(--notes-muted); line-height: 1.4; word-break: break-word; }
       .fav-note-area { min-height: 48px; max-height: 120px; }
+      /* 状态行清空后也占着这一行高，不然提示消失那下会把面板矮一截。 */
+      #fav-view #fav-status { min-height: 17px; }
+      #fav-view #fav-status:empty { display: block; }
       .fav-item-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
       .fav-item-actions { display: inline-flex; align-items: center; gap: 5px; }
       .fav-mini {
