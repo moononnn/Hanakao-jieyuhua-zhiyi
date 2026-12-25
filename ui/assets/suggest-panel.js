@@ -429,7 +429,12 @@ function watchPanelHeight() {
 }
 
 function schedulePanelHeight() {
-  // 小工具页有自己的量法（三层子视图各有各的底），这里只管这两页。
+  // 小工具页有自己的量法（三层子视图各有各的底），这里只管推荐/理顺两页，
+  // 外加格子那层（起名结果那行一冒出来就变高，以前只能等 1.2 秒一次的校对）。
+  if (activePage === 'tools') {
+    if (toolsSubView === 'grid') void setQueueHeight();
+    return;
+  }
   if (activePage !== 'recommend' && activePage !== 'polish') return;
   const page = activePage;
   clearTimeout(measureTimer);
@@ -1134,6 +1139,7 @@ function renderQueuePending() {
 /** 把服务端的状态铺到界面上。 */
 function applyQueueState(state) {
   const active = state?.active === true;
+  const wasMode = queueMode;
   queueActive = active;
   queuePendingAt = Number(state?.scheduledAt) || 0;
   // 面板是关一次就没一次的新页面：稿子得从服务端的话单里拿回来。
@@ -1157,6 +1163,8 @@ function applyQueueState(state) {
   }
   if (queueStopButton) queueStopButton.hidden = !active;
   renderQueueSendLabel();
+  // 待发卡跟写稿态一高一矮：模式换了就按实测报一次，不等 1.2 秒一次的校对把它改回来。
+  if (queueMode !== wasMode && activePage === 'tools' && toolsSubView === 'queue') void setQueueHeight();
   if (active) return;
   // 没在跑：上一次发送的回执（tone=ok）先留着，别让 2 秒后的轮询把它抹了。
   if (queueStatus?.dataset.tone === 'ok') return;
@@ -1347,10 +1355,11 @@ async function showToolsView(sub = 'grid') {
     renderQueueRounds();
     renderQueueRepeat();
     renderQueueWhen();
+    // 先把话单状态拿回来：有排上的时候会切到待发卡（比写稿态矮），先量再报就会白缩一下。
+    await refreshQueueState();
     // 等一帧再量：刚切进来时 hidden 刚拿掉，布局还没算完。
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));
     await setPanelHeight(measureToolsPageHeight());
-    await refreshQueueState();
     startQueuePolling();
     return;
   }
@@ -1438,11 +1447,18 @@ async function showPage(page) {
   quickNotes.hide();
   quickFavorites.hide();
   if (showPolish) {
+    // 第一次进来还没有实测值：先量再报，别拍 420 / 550 再被校对收回来。
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    const measured = measureContentHeight();
+    if (measured) polishMeasuredHeight = measured;
     await setPanelHeight(polishPageHeight());
     schedulePanelHeight();
     return;
   }
   // 先按上次量到的高度找回来（不然会留着理顺页的高），再量一次收紫。
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const measuredRecommend = measureContentHeight();
+  if (measuredRecommend) recommendationHeight = measuredRecommend;
   await setPanelHeight(recommendationHeight);
   schedulePanelHeight();
 }
