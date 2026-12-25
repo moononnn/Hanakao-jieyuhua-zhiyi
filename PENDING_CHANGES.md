@@ -8,6 +8,7 @@
 - 收藏入口下沉到快捷面板「小工具」并加右键后当场选分类（`0.10.0-dev.2`）：① 快捷面板 `tools-grid` 新增「收藏」格与 `fav-view` 子页（`ui/assets/quick-favorites.js` + `suggest-panel.js` 接线 + `suggest-panel.html` 内联 `data-fav-layout` 样式），含分类筛选胶囊、搜索、复制（`hana.clipboard.writeText`）、置顶、点分类标签直接换分类、二次确认删除。② 右键收藏后默认先保底存进「未分类」，再写 `favoritePendingPick` 状态并调 `sdk.userInteraction.show` 把快捷面板弹到输入框上方、自动切到收藏子页显示顶部「刚收了这句，放进哪个分类？」横条：点分类胶囊即改分类（含底部输入新分类直接建并放入，复用 `store.update` 自动收录新分类）；点 ✕ 只关横条保留未分类。面板已存在时靠 `hana.storage.global.onChanged` 监听 `favoritePendingPick` 实时切换，首次创建靠 `load()` 后查 30 秒内新鲜 pending 并记 `sessionStorage` token 防重复跳。③ 新增开关存 `favoriteAutoPickOpen`（默认 true），`/quick-panel-config` GET 返回、POST 支持单独改它；设置页「快捷面板 → 页面怎么排」新增「右键收藏后顺手选分类」开关（自动弹出 / 只收藏）。`favorites-routes` 新增 `GET /favorites/pending-pick` 与 `POST /favorites/pending-pick/clear`，`GET /favorites` 响应附带 `pending`。真机右键自动弹面板、点胶囊归类与开关切换待实机验收。
 - 修收藏小工具两处（`0.10.0-dev.3`）：① 输入框面板挂载位不放行宿主 `clipboard.writeText`（报 not allowed in input-panel slots），「复制」改走页面原生复制（新增 `ui/assets/panel-copy.js`：临时只读 textarea + `execCommand('copy')`，失败再退回宿主接口，再不行选中正文提示按 Ctrl+C）；② 小工具「收藏」每条补「改字」（行内 textarea + 保存修改/取消，走 `/favorites/update` 改正文，失败保留输入框不冲掉已打的字）与 `.fav-text-form` 样式。测试：`tests/favorites.test.js` 新增 2 项。真机复制与改字待实机验收。
 - 收藏小工具改字改成点正文就地改（`0.10.0-dev.4`）：去掉「改字」按钮，点收藏那句文字（或键盘聚焦后回车）就展开 textarea 编辑，Ctrl+Enter 保存、Esc 取消，改失败保留已打的字；正文 hover 有淡底提示可点。测试更新 1 项。真机点击改字待验收。
+- 小工具「关机」格子加 `tool-tile-wide` 横跨两列（`0.10.0-dev.5`）：加了「收藏」格后一共 7 格，关机本来落单在左列；现在用回原有的 `.tool-tile-wide` 变成整行长条（`grid-column: 1 / -1`，提示靠右）。测试：`tests/suggest-panel-ui.test.js` 补 2 条断言。真机观感待验收。
 
 ## 记着但不在待发里的
 

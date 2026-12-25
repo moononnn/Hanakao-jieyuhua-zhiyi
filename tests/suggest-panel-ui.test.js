@@ -147,6 +147,9 @@ test("小工具页是入口格：朗读降为二级，退路要留全", async ()
   // 格子用网格排：以后加功能就是加一格，不会排成一条长条。
   assert.match(css, /\.tools-grid\s*\{[^}]*display:\s*grid/);
   assert.match(css, /\.tool-tile\s*\{/);
+  // 关机占一整行：小工具格子多了一格后，它不该单拎在左边空一块。
+  assert.match(html, /id="toggle-shutdown"[^>]*class="tool-tile tool-tile-wide"/);
+  assert.match(css, /\.tool-tile-wide\s*\{[^}]*grid-column:\s*1 \/ -1/);
 });
 
 test("输入框面板提供逐词朗读页与自定义播放器", async () => {
