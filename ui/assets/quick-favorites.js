@@ -1,6 +1,8 @@
 // 快捷面板 → 小工具 → 收藏：
 // 平时按分类翻看、复制、改分类；右键刚收了一条时，顶部出现「放进哪个分类」横条，点胶囊即归类。
 // 全部文字走 textContent，聊天里带来的符号标签不会被当成 HTML 执行。
+import { copyTextInPage, selectNodeContents } from "./panel-copy.js";
+
 export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
   const doc = document;
   const byId = (id) => doc.getElementById(`fav-${id}`);
@@ -28,6 +30,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
   let filterGroup = null; // null = 全部，"" = 未分类，其余 = 分类名
   let query = "";
   let editingId = "";
+  let editingTextId = "";
   let statusTimer = null;
   const confirmDeleteIds = new Map();
 
@@ -145,6 +148,55 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
     return wrap;
   }
 
+  function renderTextEditor(item) {
+    const form = doc.createElement("form");
+    form.className = "fav-text-form";
+    const area = doc.createElement("textarea");
+    area.className = "notes-edit-text fav-text-area";
+    area.rows = 4;
+    area.value = item.text;
+    area.spellcheck = false;
+    area.maxLength = 20000;
+    area.setAttribute("aria-label", "收藏正文");
+    const row = doc.createElement("div");
+    row.className = "fav-text-form-actions";
+    const save = doc.createElement("button");
+    save.type = "submit";
+    save.className = "notes-btn notes-btn-primary";
+    save.textContent = "保存修改";
+    const cancel = doc.createElement("button");
+    cancel.type = "button";
+    cancel.className = "notes-btn";
+    cancel.textContent = "取消";
+    cancel.addEventListener("click", () => { editingTextId = ""; render(); notifyLayout(); });
+    row.append(save, cancel);
+    form.append(area, row);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void saveItemText(item, area.value);
+    });
+    return form;
+  }
+
+  async function saveItemText(item, value) {
+    if (busy) return;
+    const text = String(value ?? "");
+    if (!text.trim()) { setStatus("内容不能为空。", "warn"); return; }
+    if (text === item.text) { editingTextId = ""; render(); notifyLayout(); return; }
+    busy = true;
+    try {
+      await api("/favorites/update", "POST", { id: item.id, revision: item.revision, text });
+      editingTextId = "";
+      busy = false;
+      await reloadAndRender();
+      setStatus("改好了。", "ok");
+    } catch (error) {
+      busy = false;
+      // 改失败不动输入框，把刚打的字留在原地重试。
+      setStatus(error?.message || "没改成，再试一下。", "warn");
+    }
+  }
+
   function renderList() {
     listEl.textContent = "";
     const q = query.trim().toLowerCase();
@@ -161,6 +213,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
     for (const item of shown) {
       const li = doc.createElement("li");
       li.className = "fav-item";
+      li.dataset.id = item.id;
       const text = doc.createElement("div");
       text.className = "fav-item-text";
       text.textContent = item.text;
@@ -178,7 +231,17 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
 
       const actions = doc.createElement("div");
       actions.className = "fav-item-actions";
-      actions.appendChild(btn("复制", () => copyItem(item)));
+      actions.appendChild(btn("复制", () => copyItem(item, li)));
+      actions.appendChild(btn("改字", () => {
+        editingTextId = editingTextId === item.id ? "" : item.id;
+        editingId = "";
+        render();
+        notifyLayout();
+        if (editingTextId) {
+          const area = listEl.querySelector(`.fav-item[data-id="${item.id}"] .fav-text-area`);
+          if (area) { try { area.focus({ preventScroll: true }); } catch {} }
+        }
+      }));
       actions.appendChild(btn(item.pinned ? "取消置顶" : "置顶", () => togglePin(item)));
       const confirming = confirmDeleteIds.has(item.id);
       const del = btn(confirming ? "再点删除" : "删除", () => removeItem(item), confirming ? "fav-mini is-danger" : "fav-mini");
@@ -187,6 +250,7 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
       li.appendChild(row);
 
       if (editingId === item.id) li.appendChild(renderGroupEditor(item));
+      if (editingTextId === item.id) li.appendChild(renderTextEditor(item));
       listEl.appendChild(li);
     }
   }
@@ -264,13 +328,31 @@ export function initQuickFavorites({ hana, onLayout = () => {} } = {}) {
     }
   }
 
-  async function copyItem(item) {
-    try {
-      if (!hana.clipboard?.writeText) throw new Error("当前界面不能访问剪贴板。");
-      await hana.clipboard.writeText({ text: item.text });
+  async function copyItem(item, li) {
+    // 输入框面板里宿主的 clipboard.writeText 会被拒，先走页面原生复制；不行再试浏览器剪贴板、最后宿主接口。
+    if (copyTextInPage(item.text)) {
       setStatus("已复制，去输入框粘贴就行。", "ok");
-    } catch (error) {
-      setStatus(error?.message || "没复制成。", "warn");
+      return;
+    }
+    try {
+      const nav = doc.defaultView?.navigator;
+      if (nav?.clipboard?.writeText) {
+        await nav.clipboard.writeText(item.text);
+        setStatus("已复制，去输入框粘贴就行。", "ok");
+        return;
+      }
+    } catch {}
+    try {
+      if (hana.clipboard?.writeText) {
+        await hana.clipboard.writeText({ text: item.text });
+        setStatus("已复制，去输入框粘贴就行。", "ok");
+        return;
+      }
+    } catch {}
+    if (selectNodeContents(li?.querySelector(".fav-item-text"))) {
+      setStatus("没复制成，正文已经选中，按 Ctrl+C 复制。", "warn");
+    } else {
+      setStatus("没复制成，可以点「改字」后全选正文按 Ctrl+C。", "warn");
     }
   }
 

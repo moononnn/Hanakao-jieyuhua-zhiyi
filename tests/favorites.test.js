@@ -15,6 +15,7 @@ import {
 } from "../lib/favorites.js";
 import { registerFavoritesRoutes } from "../lib/favorites-routes.js";
 import { FAVORITE_TOOL_NAME, createFavoriteSelectionHandler } from "../lib/favorites-tool.js";
+import { copyTextInPage, selectNodeContents } from "../ui/assets/panel-copy.js";
 
 function createSdk({ failGet = false, failSet = false } = {}) {
   const disk = new Map();
@@ -216,4 +217,53 @@ test("快捷面板小工具接入收藏子页与实时 pending 监听，模块�
   assert.ok(panelJs.includes("keys.includes('favoritePendingPick')"));
   const qfSource = await readFile(new URL("../ui/assets/quick-favorites.js", import.meta.url), "utf8");
   assert.ok(!qfSource.includes("innerHTML"), "收藏内容不许走 innerHTML");
+});
+
+test("输入框面板复制走页面原生 execCommand，不管宿主 clipboard 能力；不行就交回上层兜底", () => {
+  const calls = { removed: 0, appended: 0 };
+  const makeArea = () => ({
+    value: "", style: {}, focused: false, selected: false, range: null,
+    setAttribute() {},
+    focus() { this.focused = true; },
+    select() { this.selected = true; },
+    setSelectionRange(a, b) { this.range = [a, b]; },
+    remove() { calls.removed += 1; },
+  });
+  let command = "";
+  const doc = {
+    activeElement: null,
+    body: { appendChild(node) { calls.appended += 1; return node; } },
+    createElement(tag) { assert.equal(tag, "textarea"); return makeArea(); },
+    execCommand(name) { command = name; return true; },
+  };
+  assert.equal(copyTextInPage("", doc), false);
+  assert.equal(copyTextInPage("今晚月色真好", doc), true);
+  assert.equal(command, "copy");
+  assert.equal(calls.appended, 1);
+  assert.equal(calls.removed, 1);
+  assert.equal(copyTextInPage("今晚月色真好", { ...doc, execCommand() { throw new Error("blocked"); } }), false);
+  assert.equal(calls.removed, 2, "报错时也要把临时 textarea 收走");
+
+  let addedRange = null;
+  const node = {};
+  const selDoc = {
+    createRange() { return { selectNodeContents(n) { addedRange = n; } }; },
+    defaultView: { getSelection() { return { removeAllRanges() {}, addRange() {} }; } },
+  };
+  assert.equal(selectNodeContents(node, selDoc), true);
+  assert.equal(addedRange, node);
+  assert.equal(selectNodeContents(null, selDoc), false);
+});
+
+test("小工具收藏页能改字，改完走 /favorites/update 落盘；复制先走页面原生复制", async () => {
+  const qfSource = await readFile(new URL("../ui/assets/quick-favorites.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../ui/suggest-panel.html", import.meta.url), "utf8");
+  assert.ok(qfSource.includes("改字"));
+  assert.ok(qfSource.includes("保存修改"));
+  assert.ok(qfSource.includes("saveItemText"));
+  assert.ok(qfSource.includes("copyTextInPage(item.text)"), "复制先走页面原生复制，不直接撞宿主剪贴板限制");
+  assert.ok(html.includes(".fav-text-form"));
+  assert.ok(html.includes("fav-text-area"));
+  const updateRoute = await readFile(new URL("../lib/favorites-routes.js", import.meta.url), "utf8");
+  assert.ok(updateRoute.includes("/favorites/update"));
 });
