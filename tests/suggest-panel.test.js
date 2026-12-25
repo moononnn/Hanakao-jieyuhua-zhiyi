@@ -81,3 +81,14 @@ test("面板高度按内容估：内容多就高，估出来不超宿主上限",
   assert.ok(empty >= 180, "页签并入后，空面板也要留够导航和操作区高度");
   assert.ok(estimatePanelHeight({ quickCount: 2 }) >= empty + 40, "多条常用回复会换行，估高不能还只算一排");
 });
+
+test("打开就落在小工具/理顺页时，初值就够整页，不靠页面脚本回头补高", () => {
+  // 无头 Edge 对真实 CSS/HTML 量过：小工具页 400~1200 宽都是 361，理顺页空态 394。
+  // 初值矮过实高，第一帧就把底下那行卡片切掉，要等面板脚本跑完才长回去。
+  const tools = estimatePanelHeight({ firstPage: "tools" });
+  assert.ok(tools >= 361, `小工具页初值不能矮过实测 361，现在 ${tools}`);
+  assert.ok(tools <= 460);
+  const polish = estimatePanelHeight({ firstPage: "polish" });
+  assert.ok(polish >= 394, `理顺页空态初值不能矮过实测 394，现在 ${polish}`);
+  assert.ok(polish <= 460);
+});
