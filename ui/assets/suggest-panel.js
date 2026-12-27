@@ -36,6 +36,11 @@ const openQueueButton = document.getElementById('open-queue');
 const shutdownButton = document.getElementById('toggle-shutdown');
 const shutdownLabel = document.getElementById('shutdown-label');
 const shutdownHint = document.getElementById('shutdown-hint');
+const quotaResumeButton = document.getElementById('toggle-quota-resume');
+const quotaResumeLabel = document.getElementById('quota-resume-label');
+const quotaResumeHint = document.getElementById('quota-resume-hint');
+const quotaCompactSwitch = document.getElementById('quota-resume-compact');
+const quotaCompactLabel = document.getElementById('quota-resume-compact-label');
 const ballButton = document.getElementById('toggle-ball');
 const ballLabel = document.getElementById('ball-label');
 const ballHint = document.getElementById('ball-hint');
@@ -267,6 +272,11 @@ function syncPanelContext(context) {
     if (queueStopButton) queueStopButton.hidden = true;
     // 换了一段对话，随手记的草稿也跟着换（别把上一段的话带过来）。
     quickNotes.setSession(nextSessionId);
+    quotaResumeArmed = false;
+    quotaResumeResetText = '';
+    quotaResumeActiveCompact = false;
+    renderQuotaResumeTile();
+    if (activePage === 'tools' && toolsSubView === 'grid') void refreshQuotaResumeState();
     // 换了一段对话，上一段的起名结果不能跟过来（那句话说的是别的窗口）。
     renaming = false;
     renameButton.disabled = false;
@@ -1349,6 +1359,7 @@ async function showToolsView(sub = 'grid') {
     await setPanelHeight(measureToolsPageHeight());
     void refreshShutdownState();
     void refreshBallState();
+    void refreshQuotaResumeState();
     return;
   }
   if (inQueue) {
@@ -1604,6 +1615,113 @@ async function toggleShutdown() {
 }
 
 shutdownButton?.addEventListener('click', () => void toggleShutdown());
+
+// 额度恢复续接：小工具里的一格。手动给当前窗口挂一笔「等额度恢复后自动发继续哈」，
+// 不用先开设置里那个自动续接开关；再点一下取消。状态来自服务端账本，不靠本地记。
+let quotaResumeArmed = false;
+let quotaResumeBusy = false;
+let quotaResumeResetText = '';
+let quotaResumeActiveCompact = false; // 己挂上那笔实际用的「先压缩」
+let quotaResumeCompact = true;        // 上次记住的选择（没挂时显示）
+let quotaResumeCompactBusy = false;
+
+function renderQuotaResumeTile() {
+  if (!quotaResumeButton) return;
+  quotaResumeButton.dataset.armed = quotaResumeArmed ? '1' : '0';
+  if (quotaResumeLabel) quotaResumeLabel.textContent = quotaResumeArmed ? '额度恢复续接中' : '额度恢复续接';
+  if (quotaResumeHint) {
+    quotaResumeHint.textContent = quotaResumeArmed
+      ? `${quotaResumeResetText ? `预计 ${quotaResumeResetText} 恢复` : '到点'}，${quotaResumeActiveCompact ? '先压缩再' : ''}自动发「继续哈」· 点一下取消`
+      : (quotaResumeCompact ? '限额了？恢复后先压缩再发「继续哈」' : '限额了？恢复后直接发「继续哈」');
+  }
+  if (quotaCompactSwitch) {
+    // 挂上了就锁住（显示这次实际用的选择）；没挂时显示记住的选择，可切。
+    const active = quotaResumeArmed ? quotaResumeActiveCompact : quotaResumeCompact;
+    quotaCompactSwitch.setAttribute('aria-checked', String(active === true));
+    if (quotaCompactLabel) quotaCompactLabel.textContent = active ? '压缩' : '不压缩';
+    quotaCompactSwitch.setAttribute('aria-label', active ? '挂上后先压缩上下文（已开启）' : '挂上后不压缩（已关闭）');
+    quotaCompactSwitch.title = active ? '先压缩：让 Hana 把前文压成摘要再发「继续哈」，点一下关掉' : '不压缩：到点直接发「继续哈」，点一下打开先压缩';
+    quotaCompactSwitch.disabled = quotaResumeArmed || quotaResumeCompactBusy || quotaResumeBusy;
+  }
+}
+
+async function refreshQuotaResumeState() {
+  if (!quotaResumeButton) return;
+  const sessionId = panelSessionId();
+  if (!sessionId) return;
+  try {
+    const response = await hana.api.fetch(`/quota-resume/manual?sessionId=${encodeURIComponent(sessionId)}`);
+    const payload = await response.json().catch(() => ({}));
+    if (response.ok && payload?.ok === true) {
+      quotaResumeArmed = payload.active === true;
+      quotaResumeResetText = String(payload.wait?.resetText || '');
+      quotaResumeActiveCompact = payload.wait?.compact === true;
+      if (typeof payload.compactChoice === 'boolean') quotaResumeCompact = payload.compactChoice;
+    }
+  } catch { /* 读不到就维持现状 */ }
+  renderQuotaResumeTile();
+  if (!toolsPage?.hidden && toolsSubView === 'grid') {
+    void setPanelHeight(measureToolsPageHeight());
+  }
+}
+
+async function toggleQuotaResume() {
+  if (!quotaResumeButton || quotaResumeBusy) return;
+  const sessionId = panelSessionId();
+  if (!sessionId) return;
+  quotaResumeBusy = true;
+  quotaResumeButton.disabled = true;
+  if (quotaResumeHint) quotaResumeHint.textContent = quotaResumeArmed ? '正在取消…' : '正在看这个窗口的额度…';
+  try {
+    const response = await hana.api.fetch('/quota-resume/manual', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      // 把拨片上选好的「先压缩 / 不压缩」一并带过去；挂上后服务端也会把它记成下次默认。
+      body: JSON.stringify({ sessionId, compact: quotaResumeCompact }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || '没成，再试一次。');
+    quotaResumeArmed = payload.active === true;
+    quotaResumeResetText = String(payload.wait?.resetText || '');
+    quotaResumeActiveCompact = payload.wait?.compact === true;
+    renderQuotaResumeTile();
+  } catch (error) {
+    if (quotaResumeHint) {
+      quotaResumeHint.textContent = error?.message || '没成，再试一次。';
+      setTimeout(renderQuotaResumeTile, 2600);
+    }
+  } finally {
+    quotaResumeBusy = false;
+    quotaResumeButton.disabled = false;
+    renderQuotaResumeTile();
+  }
+}
+
+// 小开关：只切「下次挂上时先压不压缩」，点了就记住（存服务端，换窗口/重开面板都在）。
+async function toggleQuotaResumeCompact() {
+  if (!quotaCompactSwitch || quotaResumeCompactBusy || quotaResumeArmed) return;
+  const next = !quotaResumeCompact;
+  quotaResumeCompactBusy = true;
+  quotaResumeCompact = next;
+  renderQuotaResumeTile();
+  try {
+    const response = await hana.api.fetch('/quota-resume/manual-compact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ compact: next }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.ok !== true) throw new Error('没记住');
+  } catch {
+    quotaResumeCompact = !next;
+  } finally {
+    quotaResumeCompactBusy = false;
+    renderQuotaResumeTile();
+  }
+}
+
+quotaResumeButton?.addEventListener('click', () => void toggleQuotaResume());
+quotaCompactSwitch?.addEventListener('click', () => void toggleQuotaResumeCompact());
 
 // 传音樱：桌面那个球。跟关机一样是“常驻”的东西，不是对这段对话做一件事。
 let ballRunning = false;

@@ -1376,6 +1376,78 @@ test("App 重载后，上次挂的横幅名单能从盘里读回来（不然永�
   );
 });
 
+test("关机期间额度续接合并成同一条横幅，两颗取消按钮各管各的", async () => {
+  const sessionPath = "D:/hana/agents/hanako/sessions/wait.jsonl";
+  const wait = async (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const mock = createContext({
+    sessionList: [
+      { path: sessionPath, sessionId: "sess_wait", agentId: "hanako", modified: Date.now() },
+    ],
+    storageSeed: {
+      quotaResumeWaits: [{
+        sessionId: "sess_wait",
+        sessionPath,
+        agentId: "hanako",
+        resetAt: Date.now() + 3_600_000,
+        source: "usage",
+        manual: true,
+        compact: true,
+      }],
+    },
+  });
+  await registeredTool(mock);
+  await wait(120);
+  assert.ok(
+    mock.inputBannerCalls.some((item) => item.kind === "set" && item.bannerId === "zhiyi-quota"),
+    "先有额度条",
+  );
+
+  const armed = await mock.route("POST", "/sleep-guard/arm")({ json: (data) => ({ data }) });
+  assert.equal(armed.data.ok, true, armed.data.error);
+  await wait(160);
+  const merged = mock.inputBannerCalls
+    .filter((item) => item.kind === "set" && item.sessionPath === sessionPath)
+    .at(-1);
+  assert.equal(merged.bannerId, "zhiyi-shutdown", "关机条接管这窗口唯一的一条横幅");
+  assert.match(merged.text, /等额度续接/);
+  assert.match(merged.text, /会自动关机/);
+  assert.ok(merged.text.length <= 200);
+  assert.deepEqual(merged.buttons.map((b) => b.id), ["cancel-shutdown", "cancel-quota"]);
+
+  // 点「取消关机」：关机撤掉，等待还在，额度条得重新挂回来（不能因为文案没变就不重挂）。
+  const beforeCancel = mock.inputBannerCalls.length;
+  await mock.emitBus(
+    { type: "plugin-v2:jiegehua-zhiyi:banner", payload: { kind: "button", bannerId: "zhiyi-shutdown", buttonId: "cancel-shutdown" } },
+    sessionPath,
+  );
+  await wait(220);
+  assert.equal((mock.stored("quotaResumeWaits") || []).length, 1, "取消关机不动额度等待");
+  const afterCancel = mock.inputBannerCalls.slice(beforeCancel);
+  const quotaAgain = afterCancel.find((item) => item.kind === "set" && item.bannerId === "zhiyi-quota");
+  assert.ok(quotaAgain, "关机撤掉后额度条重新挂上");
+
+  // 再挂一次关机，点「取消续接」：等待撤掉，关机还守着。
+  const armedAgain = await mock.route("POST", "/sleep-guard/arm")({ json: (data) => ({ data }) });
+  assert.equal(armedAgain.data.ok, true, armedAgain.data.error);
+  await wait(160);
+  await mock.emitBus(
+    { type: "plugin-v2:jiegehua-zhiyi:banner", payload: { kind: "button", bannerId: "zhiyi-shutdown", buttonId: "cancel-quota" } },
+    sessionPath,
+  );
+  await wait(220);
+  assert.equal((mock.stored("quotaResumeWaits") || []).length, 0, "取消续接撤掉等待");
+  const guard = await mock.route("GET", "/sleep-guard")({ json: (data) => ({ data }) });
+  assert.equal(guard.data.armed, true, "取消续接不动关机计划");
+  const settled = mock.inputBannerCalls
+    .filter((item) => item.kind === "set" && item.bannerId === "zhiyi-shutdown" && item.sessionPath === sessionPath)
+    .at(-1);
+  assert.deepEqual(settled.buttons.map((b) => b.id), ["cancel-shutdown"], "续接没了就只剩取消关机");
+  assert.doesNotMatch(settled.text, /等额度续接/);
+
+  await mock.route("POST", "/sleep-guard/cancel")({ json: (data) => ({ data }) });
+  await wait(80);
+});
+
 test("排队一开始就在输入框上方挂提示条，写清轮次与文案", async () => {
   const mock = createContext({
     sessionList: [

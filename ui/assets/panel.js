@@ -159,6 +159,8 @@ loadSummary();
 const resumeSettings = (() => {
   const enabledGroup = document.querySelector('#resume-enabled');
   const autoGroup = document.querySelector('#resume-auto');
+  const quotaGroup = document.querySelector('#resume-quota');
+  const compactToggle = document.querySelector('#resume-quota-compact');
   const value = document.querySelector('#resume-max');
   const down = document.querySelector('#resume-max-down');
   const up = document.querySelector('#resume-max-up');
@@ -166,13 +168,15 @@ const resumeSettings = (() => {
   const status = document.querySelector('#resume-status');
   const retry = document.querySelector('#resume-retry');
   if (!enabledGroup || !autoGroup || !value || !status) return null;
-  let saved = { enabled: false, autoResume: false, maxConsecutive: 3 };
+  let saved = { enabled: false, autoResume: false, quotaResume: false, quotaCompact: true, maxConsecutive: 3 };
   let draft = { ...saved };
   let loaded = false;
   let busy = false;
   const normalize = (config) => ({
     enabled: config?.enabled === true,
     autoResume: config?.autoResume === true,
+    quotaResume: config?.quotaResume === true,
+    quotaCompact: config?.quotaCompact !== false,
     maxConsecutive: Math.max(1, Math.min(10, Math.trunc(Number(config?.maxConsecutive) || 3))),
   });
   const dirty = () => Object.keys(draft).some((key) => draft[key] !== saved[key]);
@@ -180,13 +184,20 @@ const resumeSettings = (() => {
     for (const [group, selected, locked] of [
       [enabledGroup, draft.enabled, !loaded || busy],
       [autoGroup, draft.autoResume, !loaded || busy || !draft.enabled],
+      [quotaGroup, draft.quotaResume, !loaded || busy || !draft.enabled],
     ]) {
+      if (!group) continue;
       for (const button of group.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String((button.dataset.value === 'on') === selected));
         button.disabled = locked;
       }
     }
     value.textContent = String(draft.maxConsecutive);
+    if (compactToggle) {
+      compactToggle.classList.toggle('on', draft.quotaCompact);
+      compactToggle.setAttribute('aria-checked', String(draft.quotaCompact));
+      compactToggle.disabled = !loaded || busy || !draft.enabled || !draft.quotaResume;
+    }
     if (down) down.disabled = !loaded || busy || !draft.enabled || draft.maxConsecutive <= 1;
     if (up) up.disabled = !loaded || busy || !draft.enabled || draft.maxConsecutive >= 10;
     if (save) {
@@ -216,7 +227,7 @@ const resumeSettings = (() => {
       saved = await request('PUT');
       draft = { ...saved };
       status.textContent = saved.enabled
-        ? `已保存：${saved.autoResume ? '后台自动续接' : '传音樱内手动提醒'}，每窗口最多连续 ${saved.maxConsecutive} 次。`
+        ? `已保存：${saved.autoResume ? '后台自动续接' : '传音樱内手动提醒'}，每窗口最多连续 ${saved.maxConsecutive} 次${saved.quotaResume ? `；额度用完等恢复后续接：开${saved.quotaCompact ? '（发送前压缩）' : '（不压缩）'}` : ''}。`
         : '已关闭：不检测、不发送、不显示断点提醒。';
       refreshResumeStatus();
     } catch (error) {
@@ -235,15 +246,15 @@ const resumeSettings = (() => {
       draft = { ...saved };
       loaded = true;
       status.textContent = saved.enabled
-        ? `已开启：${saved.autoResume ? '后台自动续接' : '手动提醒（需开启传音樱）'}，每窗口最多 ${saved.maxConsecutive} 次。`
+        ? `已开启：${saved.autoResume ? '后台自动续接' : '手动提醒（需开启传音樱）'}，每窗口最多 ${saved.maxConsecutive} 次${saved.quotaResume ? `；额度用完等恢复后续接：开${saved.quotaCompact ? '（发送前压缩）' : '（不压缩）'}` : ''}。`
         : '断点续接已关闭。';
     } catch (error) {
       status.textContent = `${error?.message || '读取失败'}；读取成功前不能修改。`;
       if (retry) retry.hidden = false;
     } finally { busy = false; render(); }
   };
-  for (const [group, key] of [[enabledGroup, 'enabled'], [autoGroup, 'autoResume']]) {
-    group.addEventListener('click', (event) => {
+  for (const [group, key] of [[enabledGroup, 'enabled'], [autoGroup, 'autoResume'], [quotaGroup, 'quotaResume']]) {
+    group?.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-value]');
       if (!button || button.disabled || busy || !loaded) return;
       draft[key] = button.dataset.value === 'on';
@@ -259,6 +270,12 @@ const resumeSettings = (() => {
     });
   }
   save?.addEventListener('click', persist);
+  compactToggle?.addEventListener('click', () => {
+    if (!loaded || busy || compactToggle.disabled) return;
+    draft.quotaCompact = !draft.quotaCompact;
+    render();
+    persist();
+  });
   retry?.addEventListener('click', load);
   return { load };
 })();
@@ -282,13 +299,17 @@ async function refreshResumeStatus() {
       const source = document.createElement('strong');
       source.textContent = `${item.agentName || '伙伴'} ·「${item.title || item.firstMessage || '未命名窗口'}」`;
       const detail = document.createElement('p');
-      const state = { waiting: '等待恢复', failed: '未能恢复', limit: '达到上限，已停止续接', done: '已连着接完' }[item.status] || '待处理';
+      const state = { waiting: '等待恢复', failed: '未能恢复', limit: '达到上限，已停止续接', done: '已连着接完', quota: '等额度恢复', quota_working: '额度恢复了，正在压缩并续接' }[item.status] || '待处理';
       // 一行只讲一件事：已发几句 / 计划几轮。旧数据只有失败计数（手动时恒为 0）。
       const sent = Number(item.sent ?? item.attempt) || 0;
       const total = Number(item.total ?? item.maxConsecutive) || 0;
-      detail.textContent = total
-        ? `已发送 ${sent}/${total} 次 · ${state}`
-        : `已发送 ${sent} 次 · ${state}`;
+      if (item.status === 'quota' || item.status === 'quota_working') {
+        detail.textContent = `${state}${item.quotaText ? `（预计 ${item.quotaText} 恢复）` : ''}，到点先压缩再加「继续哈」`;
+      } else {
+        detail.textContent = total
+          ? `已发送 ${sent}/${total} 次 · ${state}`
+          : `已发送 ${sent} 次 · ${state}`;
+      }
       row.append(source, detail);
       list.appendChild(row);
     }
@@ -2300,12 +2321,25 @@ function sgSecondsText(seconds) {
   return `${hours} 小时 ${minutes % 60} 分`;
 }
 
+function sgQuotaTime(ms) {
+  const at = Number(ms);
+  if (!Number.isFinite(at) || at <= 0) return '';
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
 function sgDescribeBusy(entry) {
   const items = Array.isArray(entry?.busy) ? entry.busy : [];
   if (!items.length) return '';
-  return items.map((item) => (item.kind === 'task'
-    ? `任务 ${item.id || '?'}${item.type ? `（${item.type}${item.status ? '/' + item.status : ''}）` : ''}`
-    : `窗口 ${item.id || '?'}${item.agent ? `（${item.agent}）` : ''}`)).join('、');
+  return items.map((item) => {
+    if (item.kind === 'quota') {
+      const at = sgQuotaTime(item.resetAt);
+      return `等额度续接${at ? `（预计 ${at} 恢复）` : ''}`;
+    }
+    return item.kind === 'task'
+      ? `任务 ${item.id || '?'}${item.type ? `（${item.type}${item.status ? '/' + item.status : ''}）` : ''}`
+      : `窗口 ${item.id || '?'}${item.agent ? `（${item.agent}）` : ''}`;
+  }).join('、');
 }
 
 function sgStateLine(snapshot) {
@@ -2314,6 +2348,10 @@ function sgStateLine(snapshot) {
   const blind = Array.isArray(snapshot.blind) ? snapshot.blind.filter(Boolean) : [];
   const blindTail = blind.length ? ` 不过现在看不清：${blind.join('；')}。看不清就不关，这是你定的规矩。` : '';
   if (status === 'watching') {
+    if (Number(snapshot.quotaPending) > 0) {
+      const at = sgQuotaTime(snapshot.quotaNextAt);
+      return `正在等额度续接${at ? `（预计 ${at} 恢复）` : ''}。续接完、窗口再安静下来，才重新开始算安静时间，最后才关机。等续接的时间不算进最长等待。${blindTail}`;
+    }
     const idle = Number(snapshot.idleSeconds) || 0;
     const need = Number(snapshot.needSeconds) || 0;
     if (idle <= 0) return `正在静候。刚刚才空下来，还差 ${sgSecondsText(need)} 才算结束。${blindTail}`;
@@ -2375,7 +2413,7 @@ function renderSleepGuard() {
   }
 
   if (sgStatus) {
-    sgStatus.textContent = '全部停下来、再安静上面那么久，就真的关机。最后一分钟会倒数，这期间 Hana 里又有东西跑起来就取销。';
+    sgStatus.textContent = '全部停下来、再安静上面那么久，就真的关机。有额度续接挂着时会先等它续完再算安静时间。最后一分钟会倒数，这期间 Hana 里又有东西跑起来就取销。';
   }
 }
 

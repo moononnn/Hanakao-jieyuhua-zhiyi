@@ -5064,6 +5064,16 @@ class ZhujianMenu(FadeOnLeaveMixin, QFrame):
                 total = maximum
             state = {"waiting": "已发送继续哈", "failed": "续接未送达", "limit": "已达续接上限",
                      "done": "已连着接"}.get(item.get("status"), "续接中")
+            status = item.get("status")
+            if status in ("quota", "quota_working"):
+                when = str(item.get("quotaText") or "").strip()
+                if status == "quota_working":
+                    lines.append(f"{source}\n额度恢复了，正在压缩并续接")
+                elif when:
+                    lines.append(f"{source}\n等额度恢复（预计 {when}）")
+                else:
+                    lines.append(f"{source}\n等额度恢复后续接")
+                continue
             if total:
                 lines.append(f"{source}\n{state} {sent}/{total}")
             else:

@@ -147,9 +147,10 @@ test("小工具页是入口格：朗读降为二级，退路要留全", async ()
   // 格子用网格排：以后加功能就是加一格，不会排成一条长条。
   assert.match(css, /\.tools-grid\s*\{[^}]*display:\s*grid/);
   assert.match(css, /\.tool-tile\s*\{/);
-  // 关机占一整行：小工具格子多了一格后，它不该单拎在左边空一块。
-  assert.match(html, /id="toggle-shutdown"[^>]*class="tool-tile tool-tile-wide"/);
-  assert.match(css, /\.tool-tile-wide\s*\{[^}]*grid-column:\s*1 \/ -1/);
+  // 关机格跟其它格一样占一列，不做横跨整行的长条（作者 2026-12-26 定）。
+  assert.match(html, /id="toggle-shutdown"[^>]*class="tool-tile"/);
+  assert.doesNotMatch(html, /tool-tile-wide/, "关机不再做成长条");
+  assert.doesNotMatch(css, /\.tool-tile-wide/, "长条样式一并移除");
 });
 
 test("输入框面板提供逐词朗读页与自定义播放器", async () => {
@@ -294,6 +295,20 @@ test("关机保存提醒只属关机：平时收着、点了关机才整行展�
   // 平时小字顶一句提前量；armed 变化的高度回落走 refreshShutdownState 既有重量。
   assert.match(html, /Hana 干完才关 · 先存好别的/);
   assert.doesNotMatch(script, /'mouseenter', 'mouseleave', 'focus', 'blur'/);
+});
+
+test("额度续接的压缩选择改成了开关拨杆，不再是文字胶囊", async () => {
+  const html = await read("ui/suggest-panel.html");
+  const css = await read("ui/assets/suggest-panel.css");
+  const script = await read("ui/assets/suggest-panel.js");
+  assert.match(html, /id="quota-resume-compact"[^>]*class="quota-compact-switch"[^>]*role="switch"[^>]*aria-checked="true"/);
+  assert.doesNotMatch(html, /quota-compact-pill|quota-compact-note/);
+  // 开关旁边配小标题：打开显示「压缩」，关掉显示「不压缩」。
+  assert.match(html, /id="quota-resume-compact-label"[^>]*>压缩</);
+  assert.match(script, /quotaCompactLabel\.textContent = active \? '压缩' : '不压缩'/);
+  assert.match(css, /\.quota-compact-switch\[aria-checked="true"\]/);
+  assert.match(script, /quotaCompactSwitch\.setAttribute\('aria-checked'/);
+  assert.doesNotMatch(script, /quotaCompactPill/);
 });
 
 test("标题旁的樱枝是透明 PNG，不再内联手画 SVG", async () => {

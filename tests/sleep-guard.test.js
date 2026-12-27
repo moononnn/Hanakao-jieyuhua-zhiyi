@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armSleepGuard, cancelSleepGuard, describeBannerText, describeSleepGuard, judgeIdle, setRealEnabled } from "../lib/sleep-guard.js";
+import { armSleepGuard, cancelSleepGuard, describeBannerText, describeSleepGuard, effectiveWaitElapsed, judgeIdle, setRealEnabled } from "../lib/sleep-guard.js";
 
 function snapshot({ sessionsBusy = 0, tasksReadable = true, tasksActive = 0, sessionsTotal = 3, sessionsReadable = true } = {}) {
   return {
@@ -14,6 +14,41 @@ function snapshot({ sessionsBusy = 0, tasksReadable = true, tasksActive = 0, ses
 function base(overrides = {}) {
   return { idleMs: 600_000, maxWaitMs: 3_600_000, armedAt: 1_000, idleSince: null, ...overrides };
 }
+
+test("挂着额度续接时算忙，不开始安静计时", () => {
+  const summary = {
+    ...snapshot(),
+    quota: { readable: true, pending: 1, nextResetAt: 1_000_000, items: [{ sessionId: "sess_q", resetAt: 1_000_000 }] },
+  };
+  const verdict = judgeIdle(base({ idleSince: 1_000 }), summary, 700_000);
+  assert.equal(verdict.busy, true);
+  assert.equal(verdict.quotaPending, 1);
+  assert.equal(verdict.idleSince, null, "等续接期间不算安静计时");
+  assert.equal(verdict.fire, false);
+});
+
+test("等额度续接的时间不占最长等待", () => {
+  const hour = 3_600_000;
+  const paused = base({ armedAt: 1_000, maxWaitMs: 4 * hour, maxWaitPausedMs: 5 * hour });
+  const now = 1_000 + 8 * hour;
+  assert.equal(effectiveWaitElapsed(paused, now), 3 * hour, "5 小时暂停要从最长等待里扣掉");
+  const active = base({ armedAt: 1_000, maxWaitMs: 4 * hour, quotaPausedAt: 1_000 + hour });
+  assert.equal(effectiveWaitElapsed(active, 1_000 + 7 * hour), hour, "正在等的时候也不计时");
+  const idleLong = base({ armedAt: 1_000, maxWaitMs: 4 * hour, maxWaitPausedMs: 5 * hour, idleSince: now - 30_000 });
+  assert.equal(judgeIdle(idleLong, snapshot(), now).expire, false, "扣掉停表时间后还没到 4 小时");
+  const late = 1_000 + 9 * hour + 1;
+  const idleExpired = base({ armedAt: 1_000, maxWaitMs: 4 * hour, maxWaitPausedMs: 5 * hour, idleSince: late - 30_000 });
+  assert.equal(judgeIdle(idleExpired, snapshot(), late).expire, true, "把停表的 5 小时扣掉后超了才算超");
+});
+
+test("挂着额度续接时横幅说清在等什么", () => {
+  const described = { ...armedState(), quotaPending: 1, quotaNextAt: Date.now() + 3_600_000 };
+  const text = describeBannerText(described);
+  assert.match(text, /等额度续接/);
+  assert.match(text, /会自动关机/);
+  assert.doesNotMatch(text, /还要空/, "续接期间没有在计安静时间");
+  assert.ok(text.length <= 200);
+});
 
 test("任务层读不到时一律按忙处理，绝不靠猜", () => {
   const verdict = judgeIdle(base(), snapshot({ tasksReadable: false }), 2_000);

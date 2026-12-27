@@ -161,9 +161,9 @@ html[data-appearance="dark"] .zy-ov-btn[data-armed="1"] {
   box-shadow: 0 1px 2px rgba(53, 73, 62, .18);
   transition: transform .2s ease;
 }
-.zy-tg.on { background: #7cbb9f; border-color: #74b195; }
+.zy-tg.on { background: var(--mint-deep); border-color: var(--mint-deep); }
 .zy-tg.on i { transform: translateX(14px); }
-html[data-appearance="dark"] .zy-tg.on { background: #6aa98d; border-color: #6aa98d; }
+/* 深色下 --mint-deep 本来就是浅绿，跟这里原来的深色补丁同一个值，不再单独写死。 */
 .zy-tg:disabled { cursor: default; opacity: .5; }
 .zy-tg:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 

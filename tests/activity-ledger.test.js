@@ -206,6 +206,26 @@ test("判定层：Code 页那段在跑，会话层和任务层都空也要拦住
   assert.equal(verdict.fire, false);
 });
 
+test("采样层把挂着等额度续接的会话算进 quota 快照", async () => {
+  const sdk = {
+    bus: { request: async (type) => (type === "session:list" ? { sessions: [] } : null) },
+    tasks: { list: async () => [] },
+  };
+  const resetAt = Date.now() + 3_600_000;
+  const snapshot = await sampleIdleSnapshot(sdk, {
+    activityLedger: createActivityLedger({ warmupMs: 0 }),
+    quotaWaitProvider: () => [{ sessionId: "sess_q", resetAt, inFlight: false }],
+  });
+  assert.equal(snapshot.quota.readable, true);
+  assert.equal(snapshot.quota.pending, 1);
+  assert.equal(snapshot.quota.nextResetAt, resetAt);
+  const summary = summarizeSnapshot(snapshot);
+  assert.equal(summary.quota.pending, 1);
+  const verdict = judgeIdle({ idleMs: 600_000, maxWaitMs: 3_600_000, armedAt: 1_000, idleSince: 1_000 }, summary, 2_000);
+  assert.equal(verdict.busy, true, "等额度续接时不能当全空去关机");
+  assert.equal(verdict.quotaPending, 1);
+});
+
 test("采样层把账本里的忙并进 busy，而且给出来源标记", async () => {
   const ledger = createActivityLedger();
   ledger.note({ type: "turn_start" }, CODE_PATH, Date.now());

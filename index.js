@@ -14,7 +14,7 @@ import { createCardAskRegistry } from "./lib/card-handoff.js";
 import { appendAskGuidance } from "./lib/ask-guidance.js";
 import { injectCasualReactionGuidance } from "./lib/casual-reaction-guidance.js";
 // 「活干完帮我关」的守门人：采样在 lib/idle-watch.js，判定在 lib/sleep-guard.js。
-import { armSleepGuard, cancelSleepGuard, clearSleepGuardWarning, describeBannerText, describeSleepGuard, isRealEnabled, readSleepGuard, readSleepGuardConfig, readSleepTimeline, restoreSleepGuard, saveSleepGuardConfig, setActivityLedger, setRealEnabled } from "./lib/sleep-guard.js";
+import { armSleepGuard, cancelSleepGuard, clearSleepGuardWarning, describeBannerText, describeSleepGuard, isRealEnabled, readSleepGuard, readSleepGuardConfig, readSleepTimeline, restoreSleepGuard, saveSleepGuardConfig, setActivityLedger, setQuotaWaitProvider, setRealEnabled } from "./lib/sleep-guard.js";
 // 开发期只读探针：连续拍忙闲快照，肉眼对时间线用。
 // 发布前连同 lib/idle-probe.js 与下面的工具注册一起删掉（见 PENDING_CHANGES），不影响守门功能。
 import { listIdleWatches, reportIdleWatch, startIdleWatch, stopIdleWatch } from "./lib/idle-probe.js";
@@ -112,6 +112,21 @@ import {
   sessionIdFromPath,
 } from "./lib/resume-watch.js";
 import { friendlySendError, newestSession, sendToConversation } from "./lib/send.js";
+// 「额度窗口用完 → 等恢复 → 先压缩再续接」的纯逻辑与余量查询。
+import {
+  QUOTA_MAX_ATTEMPTS,
+  QUOTA_MAX_WAIT_MS,
+  QUOTA_RETRY_DELAY_MS,
+  QuotaWaitRegistry,
+  buildQuotaWaitPlan,
+  classifyQuotaWindow,
+  formatQuotaWaitAt,
+  normalizeQuotaUsage,
+  quotaSignalText,
+  quotaWaitFromUsage,
+  shouldQueryCodexQuota,
+} from "./lib/quota-resume.js";
+import { fetchCodexUsage } from "./lib/quota-usage.js";
 import {
   COUNT_CHOICES,
   DEFAULT_STYLES,
@@ -828,6 +843,18 @@ export default defineApp(async (sdk) => {
     const isResumePrompt = isOwnResumePrompt(loopSessionId, incomingPrompt);
     // 子代理会话不记账：事件侧的 sessionPath 有时是空的，钩子这层再挡一道。
     const resumeSessionPath = String(invocation?.session?.path || invocation?.session?.sessionPath || "");
+    // 额度等待（包括小工具里手动挂的）：用户自己开口就作废，不看断点总开关开没开。
+    if (invocation?.session?.sessionId && !isSubagentSessionPath(resumeSessionPath) && !isResumePrompt) {
+      const quotaKey = resumeTracker.canonicalId(invocation.session.sessionId);
+      const cancelledQuota = quotaWaits.cancel(quotaKey) || quotaWaits.cancel(invocation.session.sessionId);
+      if (cancelledQuota) {
+        quotaBannerMuted.delete(cancelledQuota.sessionId);
+        void saveQuotaWaits();
+        safeLog.info(`额度等待已取消：用户自己接过话`, { sessionId: cancelledQuota.sessionId });
+        void pushResumeProgress();
+        void syncQuotaBanners();
+      }
+    }
     if (resumeConfig.enabled && invocation?.session?.sessionId && !isSubagentSessionPath(resumeSessionPath)) {
       if (!isResumePrompt) {
         resumeTracker.forget(invocation.session.sessionId);
@@ -1087,6 +1114,573 @@ activeFusionServiceDispose = disposeFusionService;
   // 冻结那层已经拆了（2026-10-23 用户拍板）：不再藏界面、不再要暗号，
   const resumeUiFrozen = false;
   let resumeTracker = makeResumeTracker(resumeConfig);
+  // ── 额度恢复后续接 ──
+  // 额度窗口用完时（5 小时 / 周限额）记一笔等待；到点先调宿主的会话压缩，再发「继续哈」。
+  // 等待账本跨重载保存在 storage，否则 App 一重载，几个小时的等待就丢了。
+  const quotaWaits = new QuotaWaitRegistry();
+  const QUOTA_WAITS_KEY = "quotaResumeWaits";
+  const QUOTA_COMPACT_TIMEOUT_MS = 180_000;
+  const QUOTA_BANNER_ID = "zhiyi-quota";
+  let pumpingQuota = false;
+  let syncingQuotaBanners = false;
+  const quotaPrecompacting = new Set();
+  const quotaBannerPaths = new Map();   // sessionId → sessionPath
+  const quotaBannerShown = new Map();   // sessionId → sessionPath（挂出去的）
+  const quotaBannerTexts = new Map();   // sessionId → 上次挂上的文本（不变就不重挂）
+  const quotaBannerMuted = new Set();   // 用户手动收起过的会话（这笔等待内不再重挂）
+  const quotaEvidence = new Map();      // sessionId → { text, at }：最近一次撞额度墙的错误原文，给手动挂当依据
+  const QUOTA_EVIDENCE_TTL_MS = 6 * 60 * 60_000;
+  function rememberQuotaEvidence(sessionId, text) {
+    if (!sessionId || !text) return;
+    quotaEvidence.set(sessionId, { text, at: Date.now() });
+    if (quotaEvidence.size > 128) {
+      const oldest = [...quotaEvidence.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) quotaEvidence.delete(oldest[0]);
+    }
+  }
+  try {
+    // 手动挂的额度等待（小工具中点上的）不看开关，也要读回来；自动的听开关。
+    const savedWaits = await sdk.storage.global.get(QUOTA_WAITS_KEY, []);
+    // 超过一天的不恢复（旧记录或手改过的值）：宁可丢掉，不白等。
+    const keptWaits = (Array.isArray(savedWaits) ? savedWaits : []).filter((w) => !(Number(w?.resetAt) > Date.now() + QUOTA_MAX_WAIT_MS + 60_000));
+    const restored = quotaWaits.restore(keptWaits);
+    if (!resumeConfig.enabled || !resumeConfig.quotaResume) quotaWaits.clearAuto();
+    if (restored.length) safeLog.info(`额度恢复续接：接回 ${restored.length} 笔等待`);
+  } catch { /* 读不到就从空账本开始 */ }
+  // 关机守门要看得见“还有一笔额度续接在等”：窗口安静不等于活干完了。
+  setQuotaWaitProvider(() => quotaWaits.list().map((w) => ({
+    sessionId: w.sessionId,
+    resetAt: w.resetAt,
+    inFlight: w.inFlight === true,
+  })));
+
+  /** 从这次额度错误规划「什么时候再试」：能查 Codex 余量就以它为准，其次错误原文，再不行按 5 小时。 */
+  async function planQuotaWaitFromSignal(signal) {
+    const now = Date.now();
+    const text = quotaSignalText(signal);
+    if (!text) return null;
+    let usage = null;
+    if (shouldQueryCodexQuota(text)) {
+      try {
+        const raw = await fetchCodexUsage(sdk);
+        if (raw) usage = normalizeQuotaUsage(raw, now);
+      } catch { usage = null; }
+    }
+    return buildQuotaWaitPlan({ signal, usage, now });
+  }
+
+  async function saveQuotaWaits() {
+    try {
+      await saveConfig(QUOTA_WAITS_KEY, quotaWaits.snapshot());
+    } catch (error) {
+      await sdk.logger.debug?.(`额度等待账本没存上：${String(error?.message || error).slice(0, 120)}`);
+    }
+  }
+
+  /** 识别到「能等回来的额度窗口」后记一笔等待；开关没开或不是额度窗口返回 null。 */
+  async function registerQuotaWait({ sessionId, sessionPath = "", agentId = "", signal }) {
+    if (!resumeConfig.enabled || !resumeConfig.quotaResume || !sessionId) return null;
+    const epoch = resumeEpoch;
+    const plan = await planQuotaWaitFromSignal(signal);
+    if (!plan || resumeEpoch !== epoch || !resumeConfig.enabled || !resumeConfig.quotaResume) return null;
+    // 事件只带文件名时，能拿路径认回稳定编号就当场认：后面的预压缩和到点续接都得用它，否则找不找得到对话全靠运气。
+    let storeId = String(sessionId);
+    let storePath = String(sessionPath || "");
+    if (!STABLE_SESSION_ID.test(storeId) && storePath) {
+      try {
+        const target = await resolveQuotaWaitTarget(storeId, { sessionPath: storePath });
+        if (resumeEpoch !== epoch) return null;
+        if (target.path) storePath = target.path;
+        if (target.stable && target.sessionId && target.sessionId !== storeId) {
+          try { resumeTracker.registerAlias(storeId, target.sessionId); } catch { /* 别名只是加速 */ }
+          storeId = target.sessionId;
+        }
+      } catch { /* 认不出就先用原编号记，同步横幅时再试 */ }
+    }
+    const wait = quotaWaits.upsert({
+      sessionId: storeId,
+      sessionPath: storePath,
+      agentId: String(agentId || ""),
+      resetAt: plan.resetAt,
+      source: plan.source,
+    });
+    if (!wait) return null;
+    void saveQuotaWaits();
+    safeLog.info(`额度用完，记下等待：预计 ${formatQuotaWaitAt(plan.resetAt)} 恢复后续接（依据：${plan.source}）`, { sessionId });
+    void pushResumeProgress();
+    void syncQuotaBanners();
+    // 混合版（2026-12-26 作者定）：判断 24 小时内能恢复的，触发时先试压一次。
+    // 压缩模型跟对话模型不同额度时这里就能成，到点只剩发送；同一家会在这里撞额度，
+    // 安静记一笔，到点还是走「先压再发」。延后 1.5 秒：报错当下会话可能还在收尾。
+    if (resumeConfig.quotaCompact && !wait.precompactedAt && !wait.precompactTried) {
+      const tid = setTimeout(() => {
+        // 这 1.5 秒里等待可能已归到稳定编号下（或已被取消/作废），按当前账本里的编号动手。
+        let liveId = storeId;
+        if (!quotaWaits.get(liveId)) {
+          const moved = quotaWaits.list().find((w) => storePath && w.sessionPath === storePath);
+          if (moved) liveId = moved.sessionId;
+        }
+        void attemptQuotaPrecompact(liveId);
+      }, 1_500);
+      tid.unref?.();
+    }
+    return wait;
+  }
+
+  function cancelQuotaWait(sessionId, reason = "") {
+    const cancelled = quotaWaits.cancel(String(sessionId || ""));
+    if (!cancelled) return null;
+    quotaBannerMuted.delete(cancelled.sessionId);
+    void saveQuotaWaits();
+    safeLog.info(`额度等待已取消：${reason || "未说明"}`, { sessionId: cancelled.sessionId });
+    void pushResumeProgress();
+    void syncQuotaBanners();
+    return cancelled;
+  }
+
+  /** 触发时预压：每笔等待只试一次（不管成不成）。手动挂的等待听它自己选的 compact，不看总开关。 */
+  async function attemptQuotaPrecompact(sessionId) {
+    if (quotaPrecompacting.has(sessionId)) return;
+    const wait = quotaWaits.get(sessionId);
+    if (!wait) return;
+    const wantCompact = wait.manual === true ? wait.compact === true : resumeConfig.quotaCompact === true;
+    if (!wantCompact) return;
+    if (wait.manual !== true && (!resumeConfig.enabled || !resumeConfig.quotaResume)) return;
+    if (wait.inFlight || wait.precompactedAt || wait.precompactTried) return;
+    if (!quotaWaits.markPrecompactTried(sessionId)) return;
+    void saveQuotaWaits();
+    quotaPrecompacting.add(sessionId);
+    try {
+      const result = await sdk.bus.request("session:compact", { sessionId, scope: "all" }, { timeoutMs: QUOTA_COMPACT_TIMEOUT_MS });
+      const marked = quotaWaits.markPrecompacted(sessionId, Date.now());
+      if (!marked) return; // 压的时候等待被取消/结清了，不用再记
+      void saveQuotaWaits();
+      safeLog.info(`额度恢复续接：触发时先压好了（${result?.noopReason ? `没压：${result.noopReason}` : `${result?.tokensBefore ?? "?"} → ${result?.tokensAfter ?? "?"}`}），到点直接发`, { sessionId });
+    } catch (error) {
+      const raw = `${error?.code || ""} ${error?.message || error}`.trim();
+      safeLog.info(`额度恢复续接：触发时预压缩没成（${raw.slice(0, 140)}），到点再试`, { sessionId });
+    } finally {
+      quotaPrecompacting.delete(sessionId);
+    }
+  }
+
+  // 手动挂时记住的上一次选择（先压缩 true / 不压缩 false）：小工具那颗小拨片的记忆。
+  const QUOTA_MANUAL_COMPACT_KEY = "quotaManualCompact";
+  async function readQuotaManualCompact() {
+    try {
+      const raw = await sdk.storage.global.get(QUOTA_MANUAL_COMPACT_KEY, true);
+      return raw !== false;
+    } catch { return true; }
+  }
+  async function saveQuotaManualCompact(value) {
+    try { await sdk.storage.global.set(QUOTA_MANUAL_COMPACT_KEY, value === true); } catch { /* 存不上就只影响下次默认 */ }
+  }
+
+  /**
+   * 手动挂额度等待：从小工具那格点下来时调。
+   * 依据顺序：Codex 余量明确在限额（按它重置时间）→ 这个窗口最近报过带重置时间的限额错误 → 按 5 小时窗口估。
+   * 非 Codex 窗口没有公开余量接口（opencode-go 等也有 5 小时限额），不能因此拒绝；估出来的会在文案里标「估算」。
+   * 只有余量明确说「现在没在限额」时才拒绝。
+   */
+  async function armQuotaResumeManual(sessionId, { compact = null } = {}) {
+    const compactChoice = typeof compact === "boolean" ? compact : await readQuotaManualCompact();
+    const now = Date.now();
+    let provider = "";
+    try {
+      const ctx = await sdk.sessions?.context?.({ sessionId, scope: "all" });
+      const model = ctx?.model && typeof ctx.model === "object" ? ctx.model : {};
+      provider = String(model.provider ?? model.providerId ?? "");
+    } catch { provider = ""; }
+    const isCodex = /codex|chatgpt/i.test(provider);
+    let usage = null;
+    if (isCodex) {
+      try {
+        const raw = await fetchCodexUsage(sdk);
+        usage = raw ? normalizeQuotaUsage(raw, now) : null;
+      } catch { usage = null; }
+    }
+    const fromUsage = quotaWaitFromUsage(usage, now);
+    if (fromUsage?.recovered === true) {
+      return { ok: false, error: "看余量这个窗口现在没在限额里，不用等。" };
+    }
+    if (fromUsage?.recovered === false && fromUsage.resetAt && fromUsage.resetAt - now > QUOTA_MAX_WAIT_MS) {
+      return { ok: false, error: `这个窗口要等到 ${formatQuotaWaitAt(fromUsage.resetAt, now)} 才恢复，超过一天了，不等。` };
+    }
+    let plan = null;
+    if (fromUsage?.recovered === false) {
+      // 余量已证明真在限额；万一它没给重置时间，这个分支里按 5 小时估也说得过去。
+      plan = buildQuotaWaitPlan({ signal: { message: "manual usage limit" }, usage, now });
+    } else {
+      const evidence = quotaEvidence.get(resumeTracker.canonicalId(sessionId));
+      if (evidence && now - evidence.at <= QUOTA_EVIDENCE_TTL_MS) {
+        // 相对时间（如「3 小时后重置」）得按当时报错的时刻算，不能按现在重算。
+        const fromText = buildQuotaWaitPlan({ signal: { message: evidence.text }, usage: null, now: evidence.at });
+        if (fromText && fromText.resetAt > now + 1_000 && fromText.resetAt - now <= QUOTA_MAX_WAIT_MS) {
+          plan = fromText;
+        } else if (fromText) {
+          return { ok: false, error: "上次限额报的恢复时间已经过了，现在看没在限额里，先不挂。" };
+        }
+      }
+    }
+    if (!plan) {
+      // 查不到余量也没抓着错误原文（非 Codex 的套餐、或错误没被收到）：按一个 5 小时窗口估，
+      // 文案里会标明是估算，到点前点横幅取消即可。分享版里不能只认 Codex。
+      plan = buildQuotaWaitPlan({ signal: { message: "manual usage limit" }, usage: null, now });
+    }
+    if (!plan) return { ok: false, error: "没算出恢复时间，先不挂。" };
+    const wait = quotaWaits.upsert({ sessionId, resetAt: plan.resetAt, source: plan.source, manual: true, compact: compactChoice });
+    if (!wait) return { ok: false, error: "没挂上，再试一次。" };
+    void saveQuotaWaits();
+    void pushResumeProgress();
+    void syncQuotaBanners();
+    safeLog.info(`手动挂上额度恢复续接：预计 ${formatQuotaWaitAt(plan.resetAt)}（依据：${plan.source}，模型：${provider || "未知"}）`, { sessionId });
+    // 手动挂的也用混合压缩：选了「先压缩」就在触发后先试压一次（看压缩模型是否同额度）。
+    if (compactChoice && !wait.precompactedAt && !wait.precompactTried) {
+      const tid = setTimeout(() => { void attemptQuotaPrecompact(sessionId); }, 1_500);
+      tid.unref?.();
+    }
+    const how = compactChoice ? "先压缩再" : "";
+    const when = formatQuotaWaitAt(plan.resetAt);
+    return {
+      ok: true, active: true, wait,
+      message: plan.source === "default"
+        ? `没查到余量，先按 5 小时估：约 ${when} ${how}自动发「继续哈」（不准就点横幅取消）`
+        : `挂上了：预计 ${when} 恢复后${how}自动发「继续哈」`,
+    };
+  }
+
+  /** 这个窗口输入框上方那条常驻横幅的文字。要短：太长会被截断，把压不压也带上。 */
+  function describeQuotaBanner(wait, now = Date.now()) {
+    const compacts = wait.manual === true ? wait.compact === true : resumeConfig.quotaCompact === true;
+    if (wait.inFlight) {
+      return compacts ? "额度已恢复，正在压缩并续接…" : "额度已恢复，正在续接…";
+    }
+    const left = Math.max(0, wait.resetAt - now);
+    const mins = Math.ceil(left / 60_000);
+    let eta;
+    if (mins <= 1) eta = "不到 1 分钟";
+    else if (mins >= 60) {
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      eta = m ? `${h}小时${m}分` : `${h}小时`;
+    } else eta = `${mins}分钟`;
+    const lead = wait.source === "default" ? "估算：" : "限额：";
+    return `${lead}${eta}后自动发「继续哈」·${compacts ? "先压缩" : "不压缩"}`;
+  }
+
+  async function resolveQuotaBannerPath(sessionId) {
+    const id = String(sessionId || "");
+    if (!id) return "";
+    const cached = quotaBannerPaths.get(id);
+    if (cached) return cached;
+    const target = await resolveQuotaWaitTarget(id);
+    let path = target.path;
+    if (!path && STABLE_SESSION_ID.test(id)) {
+      // 最后兜底：再来一次按编号直查（有些会话名单刷新慢）。
+      try {
+        const result = await sdk.bus.request("session:get", { scope: "all", sessionId: id }, { timeoutMs: 6_000 });
+        const row = result?.session || result;
+        path = String(row?.path || row?.sessionPath || "");
+      } catch (error) {
+        safeLog.debug("额度恢复横幅：session:get 没拿到路径", { error: String(error?.message || error).slice(0, 120) });
+      }
+    }
+    if (!path) {
+      try {
+        const fallback = await resolveResumeTarget({ sessionId: id });
+        path = String(fallback?.path || "");
+      } catch { path = ""; }
+    }
+    if (path) quotaBannerPaths.set(id, path);
+    else safeLog.warn("额度恢复横幅找不到会话路径", { sessionId: id });
+    return path;
+  }
+
+  /** 旧账本只有会话文件名时，按宿主目录约定拼回会话文件路径（只认真实存在的文件）。 */
+  function deriveQuotaSessionPath(sessionId, agentId = "") {
+    const id = String(sessionId || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}T[^\\/]+\.?[0-9a-z-]*$/i.test(id) || /[\\/]/.test(id)) return "";
+    const roots = [];
+    const addRoot = (value) => {
+      const root = String(value || "").trim();
+      if (root && !roots.includes(root)) roots.push(root);
+    };
+    try { if (sdk.dataDir) addRoot(path.resolve(sdk.dataDir, "..", "..")); } catch { /* 忽略 */ }
+    for (const env of [process.env.HANA_HOME, process.env.HANAKO_HOME]) if (env) addRoot(path.resolve(env));
+    const agents = [];
+    if (agentId) agents.push(String(agentId));
+    for (const root of roots) {
+      if (!agents.length) {
+        try {
+          for (const entry of fs.readdirSync(path.join(root, "agents"), { withFileTypes: true })) {
+            if (entry.isDirectory() && !agents.includes(entry.name)) agents.push(entry.name);
+          }
+        } catch { /* 没这个目录就跳过 */ }
+      }
+      for (const agent of agents) {
+        // 不拿 fs 探文件：App 宿主可能只给了自己的数据目录读写权，外面存在也看不看得到都不可靠；
+        // 按约定拼出来直接交给宿主 session:get 去认。
+        return path.join(root, "agents", agent, "sessions", `${id}.jsonl`);
+      }
+    }
+    return "";
+  }
+
+  /** 从 session:list 里按编号或文件名找会话行（宿主对有些会话不给稳定编号，得靠路径认）。 */
+  async function findQuotaSessionRow(sessionId, sessionPathHint = "") {
+    const id = String(sessionId || "").trim();
+    const hintBase = String(sessionPathHint || "").split(/[\\/]/).pop().replace(/\.jsonl$/i, "");
+    try {
+      const listed = await sdk.bus.request("session:list", { scope: "all", lifecycle: "all" }, { timeoutMs: 8_000 });
+      const rows = (Array.isArray(listed) ? listed : listed?.sessions) || [];
+      const rowId = (row) => String(row?.sessionId || row?.session_id || "").trim();
+      const rowPath = (row) => String(row?.path || row?.sessionPath || "").trim();
+      const baseOf = (p) => String(p || "").split(/[\\/]/).pop().replace(/\.jsonl$/i, "");
+      const hit = rows.find((r) => id && rowId(r) === id)
+        || rows.find((r) => hintBase && baseOf(rowPath(r)) === hintBase)
+        || rows.find((r) => id && baseOf(rowPath(r)) === id)
+        || rows.find((r) => { const b = baseOf(rowPath(r)); return id && b && (id.endsWith(b) || b.endsWith(id)); });
+      if (!hit) {
+        if (logThrottled("quota-wait-list-miss", 5 * 60_000)) safeLog.warn(`额度等待：会话名单里暂时没认出这段对话（${rows.length} 条）`);
+        return null;
+      }
+      return { sessionId: rowId(hit), path: rowPath(hit) };
+    } catch (error) {
+      safeLog.warn(`额度等待读会话名单失败：${String(error?.message || error).slice(0, 120)}`);
+      return null;
+    }
+  }
+
+  /**
+   * 认一笔等待该按哪个编号、哪条路径干活。
+   * 2026-12-26 实机：自动等额度时事件只带文件名，等待按 `2026-..._uuid` 记下了；
+   * 宿主 session:get 按编号找不到、横幅也就挂不上。这里把路径和稳定编号补回来：
+   * 优先拿 sessionPath 直接问 session:get（宿主能把 legacy path 认成 stable id），
+   * 其次 session:list 按编号/文件名找，最后才按编号直查。
+   */
+  async function resolveQuotaWaitTarget(sessionId, { sessionPath = "" } = {}) {
+    const id = String(sessionId || "").trim();
+    const wait = quotaWaits.get(id);
+    let stable = STABLE_SESSION_ID.test(id) ? id : "";
+    let path = String(sessionPath || wait?.sessionPath || quotaBannerPaths.get(id) || "").trim();
+    const readRow = (got) => {
+      const row = got?.session || got;
+      return { id: String(row?.sessionId || "").trim(), path: String(row?.path || row?.sessionPath || "").trim() };
+    };
+    const getByPath = async () => {
+      if (!path) return;
+      try {
+        const row = readRow(await sdk.bus.request("session:get", { scope: "all", sessionPath: path }, { timeoutMs: 6_000 }));
+        if (row.id) stable = row.id;
+        if (row.path) path = row.path;
+        if (!row.id) safeLog.debug("额度等待：session:get 按路径没认到编号", { path: path.split(/[\\/]/).pop() });
+      } catch (error) {
+        safeLog.debug("额度等待：session:get 按路径失败", { error: String(error?.message || error).slice(0, 160) });
+      }
+    };
+    await getByPath();
+    if (!stable || !path) {
+      const hit = await findQuotaSessionRow(stable || id, path);
+      if (hit?.sessionId) stable = hit.sessionId;
+      if (hit?.path) path = hit.path;
+    }
+    if (!path) {
+      const direct = deriveQuotaSessionPath(id, wait?.agentId || "");
+      if (direct) { path = direct; await getByPath(); }
+    }
+    if (path && !stable) await getByPath();
+    if (stable && !path) {
+      try {
+        const row = readRow(await sdk.bus.request("session:get", { scope: "all", sessionId: stable }, { timeoutMs: 6_000 }));
+        if (row.path) path = row.path;
+      } catch { /* 拿不到路径就只认编号 */ }
+    }
+    return { sessionId: stable || id, path, stable: Boolean(stable) };
+  }
+
+  /** 文件名编号的等待：把账本挪到宿主稳定编号下，取消/横幅/到点才找得到同一段对话。 */
+  async function migrateQuotaWaitId(oldId, { sessionPath = "" } = {}) {
+    const from = String(oldId || "");
+    if (!from || STABLE_SESSION_ID.test(from) || !quotaWaits.get(from)) return from;
+    const target = await resolveQuotaWaitTarget(from, { sessionPath });
+    if (!target.stable) {
+      if (target.path) quotaBannerPaths.set(from, target.path);
+      safeLog.warn(`额度等待认不出稳定会话编号，先按原编号挂着（路径：${target.path ? "有" : "无"}）`);
+      return from;
+    }
+    if (target.sessionId === from) return from;
+    if (!quotaWaits.rekey(from, target.sessionId, { sessionPath: target.path })) return from;
+    try {
+      resumeTracker.registerAlias(from, target.sessionId);
+      resumeTracker.registerAlias(sessionIdFromPath(target.path), target.sessionId);
+    } catch { /* 别名只是加速认账 */ }
+    const shownPath = quotaBannerShown.get(from);
+    if (shownPath) {
+      quotaBannerShown.delete(from);
+      quotaBannerShown.set(target.sessionId, shownPath);
+      quotaBannerTexts.delete(from);
+    }
+    quotaBannerMuted.delete(from);
+    quotaBannerPaths.delete(from);
+    if (target.path) quotaBannerPaths.set(target.sessionId, target.path);
+    await saveQuotaWaits();
+    safeLog.info(`额度等待已归到会话稳定编号下`, { sessionId: target.sessionId });
+    return target.sessionId;
+  }
+
+  function sameBannerPath(a, b) {
+    const norm = (value) => String(value || "").trim().replace(/\//g, "\\").toLowerCase();
+    const left = norm(a);
+    return Boolean(left) && left === norm(b);
+  }
+
+  /** 这笔等额度续接对应哪段会话：优先存下的 sessionPath，其次横幅记过的路径。 */
+  function quotaWaitIdForPath(path) {
+    if (!path) return "";
+    for (const wait of quotaWaits.list()) {
+      if (sameBannerPath(wait.sessionPath, path)) return wait.sessionId;
+    }
+    for (const [id, shownPath] of quotaBannerShown) {
+      if (quotaWaits.get(id) && sameBannerPath(shownPath, path)) return id;
+    }
+    for (const [id, cachedPath] of quotaBannerPaths) {
+      if (quotaWaits.get(id) && sameBannerPath(cachedPath, path)) return id;
+    }
+    return "";
+  }
+
+  /** 关机横幅接管了这个窗口时，额度条先让位：宿主同一个 App 在同一窗口只能留一条横幅。 */
+  function shutdownBannerCoversPath(path) {
+    if (!path) return false;
+    try {
+      if (describeSleepGuard().armed !== true) return false;
+    } catch {
+      return false;
+    }
+    for (const mountedPath of shutdownBannerTexts.keys()) {
+      if (sameBannerPath(mountedPath, path)) return true;
+    }
+    return false;
+  }
+
+  function forgetQuotaBannerForPath(path) {
+    for (const [id, shownPath] of [...quotaBannerShown]) {
+      if (sameBannerPath(shownPath, path)) {
+        quotaBannerShown.delete(id);
+        quotaBannerTexts.delete(id);
+      }
+    }
+  }
+
+  /** 还在等额度恢复的窗口路径：关机横幅要把它们也列进来，才能合并显示。 */
+  async function quotaBannerWaitPairs() {
+    const pairs = [];
+    for (const wait of quotaWaits.list()) {
+      let path = String(wait.sessionPath || quotaBannerShown.get(wait.sessionId) || quotaBannerPaths.get(wait.sessionId) || "").trim();
+      if (!path) {
+        try { path = await resolveQuotaBannerPath(wait.sessionId); } catch { path = ""; }
+      }
+      if (path) pairs.push({ id: wait.sessionId, path, resetAt: Number(wait.resetAt) || 0 });
+    }
+    return pairs;
+  }
+
+  /** 把还在等额度恢复的窗口的常驻横幅对齐：该挂的挂、该改的改、该收的收。 */
+  async function syncQuotaBanners() {
+    if (syncingQuotaBanners) return;
+    if (!sdk.inputBanner?.set) return; // 宿主没这个能力（或测试支架）就不挂
+    syncingQuotaBanners = true;
+    let refreshShutdown = false;
+    try {
+      // 先把按文件名记的等待挪到宿主稳定编号下，再对齐横幅。
+      for (const wait of quotaWaits.list()) {
+        if (!STABLE_SESSION_ID.test(wait.sessionId)) await migrateQuotaWaitId(wait.sessionId);
+      }
+      const active = quotaWaits.list().filter((w) => w.manual === true || (resumeConfig.enabled && resumeConfig.quotaResume));
+      const want = new Set(active.map((w) => w.sessionId));
+      for (const wait of active) {
+        const id = wait.sessionId;
+        if (quotaBannerMuted.has(id)) continue;
+        const path = await resolveQuotaBannerPath(id);
+        if (!path) continue;
+        // 这个窗口已经被关机横幅接管：不能再 set 一遍额度条，不然宿主只留一条，会把关机条顶掉。
+        if (shutdownBannerCoversPath(path)) continue;
+        const text = describeQuotaBanner(wait);
+        if (quotaBannerTexts.get(id) === text) { quotaBannerShown.set(id, path); continue; }
+        const firstAttach = !quotaBannerShown.has(id);
+        try {
+          await sdk.inputBanner.set({
+            sessionPath: path,
+            bannerId: QUOTA_BANNER_ID,
+            text,
+            buttons: [{ id: "cancel", title: "取消", action: { kind: "notify-plugin" } }],
+          });
+        } catch (error) {
+          // 带按钮挂不上就退一步只挂文字（同排队提示条的做法）。
+          try {
+            await sdk.inputBanner.set({ sessionPath: path, bannerId: QUOTA_BANNER_ID, text });
+          } catch (retryError) {
+            safeLog.warn("额度恢复提示条没挂上", { sessionId: id, error: String(retryError?.message || retryError).slice(0, 160) });
+            continue;
+          }
+        }
+        quotaBannerShown.set(id, path);
+        quotaBannerTexts.set(id, text);
+        if (firstAttach) safeLog.info(`额度恢复横幅已挂上`, { sessionId: id, path: String(path).split(/[\\/]/).pop() });
+      }
+      for (const [id, path] of [...quotaBannerShown]) {
+        if (want.has(id) && !quotaBannerMuted.has(id)) continue;
+        quotaBannerShown.delete(id);
+        quotaBannerTexts.delete(id);
+        if (!want.has(id)) quotaBannerMuted.delete(id);
+        if (shutdownBannerCoversPath(path)) {
+          // 宿主那条现在是合并后的关机横幅：不能拿额度条的 id 去 dismiss，交给关机同步刷新按钮/文案。
+          refreshShutdown = true;
+          continue;
+        }
+        try { await sdk.inputBanner.dismiss({ sessionPath: path, bannerId: QUOTA_BANNER_ID }); } catch { /* 收不掉就算了 */ }
+      }
+    } catch (error) {
+      safeLog.warn(`额度恢复横幅同步出错：${String(error?.message || error).slice(0, 200)}`);
+    } finally {
+      syncingQuotaBanners = false;
+      if (refreshShutdown) void syncShutdownBanner();
+    }
+  }
+
+  /** 提示条上的按钮（取消）/ 被手动收起。返回 true 表示这条事件归额度横幅管。 */
+  function noteQuotaBannerEvent(event, sessionPath) {
+    const payload = event?.payload ?? event?.data ?? event ?? {};
+    const kind = String(payload?.kind ?? event?.kind ?? "");
+    if (kind !== "button" && kind !== "dismissed") return false;
+    const bannerId = String(payload?.bannerId ?? event?.bannerId ?? "");
+    if (bannerId && bannerId !== QUOTA_BANNER_ID) return false;
+    const path = String(payload?.sessionPath || event?.sessionPath || sessionPath || "");
+    let id = String(payload?.sessionId || event?.sessionId || "");
+    if (id && !quotaWaits.get(id)) id = "";
+    if (!id && path) {
+      const hit = [...quotaBannerShown].find(([, p]) => p === path);
+      if (hit) id = hit[0];
+    }
+    if (!id) {
+      const list = quotaWaits.list();
+      if (list.length === 1) id = list[0].sessionId;
+    }
+    if (!id || !quotaWaits.get(id)) return false;
+    if (kind === "dismissed") {
+      // 只是把条子收起，等待还在；这笔等待内不再重挂。
+      quotaBannerMuted.add(id);
+      const p = quotaBannerShown.get(id) || quotaBannerPaths.get(id) || path;
+      quotaBannerShown.delete(id);
+      quotaBannerTexts.delete(id);
+      if (p) void sdk.inputBanner?.dismiss?.({ sessionPath: p, bannerId: QUOTA_BANNER_ID })?.catch?.(() => {});
+      safeLog.info("额度恢复提示条被收起（等待还留着）", { sessionId: id });
+      return true;
+    }
+    const cancelled = cancelQuotaWait(id, "在提示条上点了取消");
+    safeLog.info(cancelled ? "额度恢复续接被提示条取消" : "取消时已经没有这笔等待");
+    return true;
+  }
   // 手动「这次接几轮」的账：用户当场选了几轮、已经发出几句。
   // 这跟断点续接的失败计数（那是「重试了几次」）是两笔账，混在一行里显示只会误导——
   // 球上那一行以前写「已发送继续哈 0/3」，0 是手动时恒为零的失败计数，3 是全局重试上限，
@@ -1508,9 +2102,13 @@ activeFusionServiceDispose = disposeFusionService;
 
   function describeShutdownBanner() {
     // 文案本体在 lib/sleep-guard.js 的 describeBannerText：那段能单测。
-    // 以前它写在这里，拿不到测试，于是那句「已开 0:03」一直没被发现——
-    // 那是挂上以后过了多久，不是还有多久关。
-    return describeBannerText(describeSleepGuard());
+    // 关机期间额度等待要合并进同一条横幅，实时读账本，不等下一轮采样。
+    const described = describeSleepGuard();
+    const waits = quotaWaits.list();
+    const times = waits.map((w) => Number(w.resetAt)).filter((n) => Number.isFinite(n) && n > 0);
+    described.quotaPending = waits.length;
+    described.quotaNextAt = times.length ? Math.min(...times) : null;
+    return describeBannerText(described);
   }
 
   /** 最近用过的几段对话：先查索引，查不到就直接问宿主要名单。 */
@@ -1588,6 +2186,8 @@ activeFusionServiceDispose = disposeFusionService;
 
   async function dismissShutdownBanner(path) {
     shutdownBannerTexts.delete(path);
+    // 合并横幅撤掉后，同一窗口里还等着的额度条得能重新挂出来（即使文案没变）。
+    forgetQuotaBannerForPath(path);
     await sdk.inputBanner.dismiss({ sessionPath: path, bannerId: SHUTDOWN_BANNER_ID }).catch(() => {});
     void persistMountedBanners();
   }
@@ -1609,10 +2209,23 @@ activeFusionServiceDispose = disposeFusionService;
       // 没在守了：把知道的全收掉。
       // 这里必须无条件全收，不能先看候选名单——重载后候选名单可能是空的，
       // 而旧横幅还在宿主上挂着，那就永远收不掉（2026-10-28 那个「取消了还挂着」就是这个）。
+      const had = shutdownBannerTexts.size > 0;
       for (const path of [...shutdownBannerTexts.keys()]) await dismissShutdownBanner(path);
+      // 关机条收掉后，还等着的额度条重新挂回这个窗口。
+      if (had && (quotaWaits.list().length || quotaBannerShown.size)) void syncQuotaBanners();
       return;
     }
-    const paths = await pickRecentSessionPaths();
+    const waitPairs = await quotaBannerWaitPairs();
+    const waitIdOnPath = (path) => {
+      const hit = waitPairs.find((pair) => sameBannerPath(pair.path, path));
+      return hit ? hit.id : "";
+    };
+    const recentPaths = await pickRecentSessionPaths();
+    const paths = [...recentPaths];
+    // 等额度续接的窗口也必须在关机横幅名单里：这样才能显示“在等续接”，也才能合并出取消按钮。
+    for (const pair of waitPairs) {
+      if (!paths.some((path) => sameBannerPath(path, pair.path))) paths.push(pair.path);
+    }
     // 把这一轮名单落盘一份，排查用。
     //
     // 为什么需要：2026-10-28 「Code 页挂了关机、横幅不出来」那个问题，
@@ -1628,12 +2241,16 @@ activeFusionServiceDispose = disposeFusionService;
     for (const path of paths) {
       if (shutdownMutedPaths.has(path)) continue;
       try {
+        const buttons = [{ id: "cancel-shutdown", title: "取消关机", action: { kind: "notify-plugin" } }];
+        if (waitIdOnPath(path)) {
+          buttons.push({ id: "cancel-quota", title: "取消续接", action: { kind: "notify-plugin" } });
+        }
         await sdk.inputBanner.set({
           sessionPath: path,
           bannerId: SHUTDOWN_BANNER_ID,
           text,
-          // 按了就当场取消这次关机；点 × 只是收起这条提示，两件事分开。
-          buttons: [{ id: "cancel", title: "取消关机", action: { kind: "notify-plugin" } }],
+          // 按了就当场取消关机；有额度续接时再多一颗取消按钮；点 × 只是收起这条提示。
+          buttons,
         });
         if (shutdownBannerTexts.get(path) !== text) {
           shutdownBannerTexts.set(path, text);
@@ -1657,6 +2274,8 @@ activeFusionServiceDispose = disposeFusionService;
         safeLog.info(`关机提示条挂到 ${paths.length} 段对话：${text}`);
       }
     }
+    // 关机横幅接管/让位后，把额度条重新对齐：被盖住的不要抢，解除后要能挂回来。
+    if (quotaWaits.list().length || quotaBannerShown.size) void syncQuotaBanners();
   }
 
   /** 她换窗口说话了：确保那一段也在名单里。 */
@@ -1667,6 +2286,15 @@ activeFusionServiceDispose = disposeFusionService;
   }
 
   /** 用户把关机条关掉了：只关这一条，别的窗口里那条还在。 */
+  function muteQuotaWaitOnPath(path) {
+    const id = quotaWaitIdForPath(path);
+    if (!id) return "";
+    quotaBannerMuted.add(id);
+    quotaBannerShown.delete(id);
+    quotaBannerTexts.delete(id);
+    return id;
+  }
+
   function noteShutdownBannerEvent(event, sessionPath) {
     const payload = event?.payload ?? event?.data ?? event ?? {};
     const kind = String(payload?.kind ?? event?.kind ?? "");
@@ -1674,6 +2302,26 @@ activeFusionServiceDispose = disposeFusionService;
     const bannerId = String(payload?.bannerId ?? event?.bannerId ?? "");
     if (bannerId && bannerId !== SHUTDOWN_BANNER_ID) return false;
     if (!shutdownBannerTexts.size) return false;
+
+    const buttonId = String(payload?.buttonId ?? event?.buttonId ?? "");
+    // 合并横幅上的第二颗按钮：只取消额度续接，不动关机计划。
+    if (kind === "button" && buttonId === "cancel-quota") {
+      const path = String(payload?.sessionPath || event?.sessionPath || sessionPath || "");
+      let id = quotaWaitIdForPath(path);
+      if (!id) {
+        const sole = quotaWaits.list();
+        if (sole.length === 1) id = sole[0].sessionId;
+      }
+      if (!id || !quotaWaits.get(id)) {
+        safeLog.warn("提示条上点了取消续接，但找不到对应的额度等待");
+        void syncShutdownBanner();
+        return true;
+      }
+      safeLog.info("提示条上点了取消续接", { sessionId: id });
+      cancelQuotaWait(id, "在关机提示条上点了取消续接");
+      void syncShutdownBanner();
+      return true;
+    }
 
     // 按了「取消关机」：真的把这次计划取消。宿主只管通知，条子要我们自己摘。
     if (kind === "button") {
@@ -1695,12 +2343,15 @@ activeFusionServiceDispose = disposeFusionService;
     safeLog.info(`关机提示条被收起（${path ? String(path).split(/[\\/]/).pop() : "未知会话"}）`);
     if (path && shutdownBannerTexts.has(path)) {
       shutdownMutedPaths.add(path);
+      // 合并横幅被收起时，同一窗口里的额度提醒也一起别再重挂，免得刚关掉又冒出来。
+      muteQuotaWaitOnPath(path);
       void dismissShutdownBanner(path);
       return true;
     }
     // 认不出是哪一段：保守一点，全线收掉，不再自己冒。
     for (const known of [...shutdownBannerTexts.keys()]) {
       shutdownMutedPaths.add(known);
+      muteQuotaWaitOnPath(known);
       void dismissShutdownBanner(known);
     }
     return true;
@@ -2228,6 +2879,22 @@ activeFusionServiceDispose = disposeFusionService;
           status: manual.status === "finished" ? "done" : "waiting",
         });
       }
+      // 等额度窗口恢复的：单独一态，等的是时间，不摆已发出几句。
+      for (const wait of quotaWaits.list()) {
+        const { target: _target, ...described } = await describeSession(wait.sessionId, null);
+        if (!resumeConfig.enabled || resumeEpoch !== epoch) return [];
+        if (!resumeConfig.quotaResume && wait.manual !== true) continue;
+        bySession.set(wait.sessionId, {
+          ...(bySession.get(wait.sessionId) || {}),
+          ...described,
+          sessionId: wait.sessionId,
+          status: wait.inFlight ? "quota_working" : "quota",
+          quotaAt: wait.resetAt,
+          quotaText: formatQuotaWaitAt(wait.resetAt),
+          sent: 0,
+          total: 0,
+        });
+      }
     }
     return [...bySession.values()];
   }
@@ -2314,6 +2981,11 @@ activeFusionServiceDispose = disposeFusionService;
     if (!resumeConfig.enabled) {
       resumeTracker.clearAll();
       resumeSignals.clear();
+      // 关了总开关：自动挂的额度等待作废（手动挂的那笔听自己的）。
+      if (quotaWaits.list().length) {
+        quotaWaits.clearAuto();
+        void saveQuotaWaits();
+      }
       // 手动「这次接几轮」起的循环是从这个开关里发起的：关掉总开关就不该再往对话里发
       // 「继续哈」。以前只清断点那本账，循环照跑，等于开关只管住了半件事。
       // 按状态机自己的键去停（两边编号未必一字不差，别拿账上的键去猜）。
@@ -2327,6 +2999,12 @@ activeFusionServiceDispose = disposeFusionService;
       stuckProbeAt.clear();
       if (!resumeNoticeSource || resumeNoticeSource === "break") void pushResumeNotice(null);
     }
+    // 关掉「额度恢复后自动续」而总开关还开着：只清自动等待，手动挂的不动。
+    if (resumeConfig.enabled && !resumeConfig.quotaResume && quotaWaits.list().length) {
+      quotaWaits.clearAuto();
+      void saveQuotaWaits();
+    }
+    void syncQuotaBanners();
     await pushResumeProgress();
     return resumeConfig;
   }
@@ -2834,9 +3512,11 @@ activeFusionServiceDispose = disposeFusionService;
       await sdk.logger.warn("续接没发出去：没解析出稳定的会话编号");
       return false;
     }
-    if (!resumeConfig.enabled) return false;
+    // 手动挂的（小工具里点的）不看开关：就算总开关关着也能发。
+    const manualSend = token?.manual === true;
+    if (!resumeConfig.enabled && !manualSend) return false;
     // 代次对号：这是发起时那一轮的凭据。中途关过、或换了策略，这一发就不该出去。
-    const alive = () => resumeConfig.enabled && (!token || resumeEpoch === token.epoch);
+    const alive = () => manualSend || (resumeConfig.enabled && (!token || resumeEpoch === token.epoch));
     if (!alive()) return false;
     // 先记一笔「这句是我们发的」：宿主可能在我们拿到回包前就把钩子跑了。
     rememberOwnResume(sessionId);
@@ -2856,7 +3536,7 @@ activeFusionServiceDispose = disposeFusionService;
         await sdk.logger.debug?.("续接发出后配置已变，这一发不记进状态", { sessionId });
         return false;
       }
-      resumeTracker.markAwaiting(sessionId, agentId);
+      resumeTracker.markAwaiting(sessionId, agentId, { autoRetry: token?.quota !== true });
       return true;
     } catch (error) {
       // 没发出去就不能占用户的上限名额，也不能每 5 秒重试一次付费发送。
@@ -3005,11 +3685,181 @@ activeFusionServiceDispose = disposeFusionService;
     }
   }
 
+  // ── 额度恢复后续接：到点 → 压缩 → 发「继续哈」 ──
+  // 等待可以很长（最长一周）：每 5 秒看一眼账本里有没有到点的；到点才动手。
+  async function pumpQuotaResume() {
+    if (!pumpingQuota && (quotaWaits.list().length || quotaBannerShown.size)) void syncQuotaBanners();
+    if (pumpingQuota) return;
+    const autoOn = resumeConfig.enabled && resumeConfig.quotaResume;
+    // 开关没开时：只有手动挂的到期才动手。
+    if (!autoOn && !quotaWaits.list().some((w) => w.manual === true && w.resetAt <= Date.now())) return;
+    pumpingQuota = true;
+    const epoch = resumeEpoch;
+    try {
+      for (const due of quotaWaits.due(Date.now())) {
+        if (!due.manual && (!autoOn || resumeEpoch !== epoch)) continue;
+        const task = quotaWaits.claim(due.sessionId);
+        if (!task) continue;
+        try {
+          await runQuotaResume(task, epoch);
+        } catch (error) {
+          await sdk.logger.warn(`额度恢复续接出错：${String(error?.message || error).slice(0, 200)}`, { sessionId: due.sessionId });
+          if (quotaWaits.isActive(due.sessionId, task.token)) {
+            quotaWaits.reschedule(due.sessionId, task.token, Date.now() + QUOTA_RETRY_DELAY_MS, "出错后改期");
+            await saveQuotaWaits();
+          }
+        }
+      }
+    } finally {
+      pumpingQuota = false;
+    }
+  }
+
+  async function runQuotaResume(task, epoch) {
+    let sessionId = task.sessionId;
+    const token = task.token;
+    // 到点还在按文件名记的：先挪到稳定编号下（同一笔任务保留 inFlight/token），后面的压缩、发送才找得到对话。
+    if (!STABLE_SESSION_ID.test(sessionId)) {
+      const liveId = await migrateQuotaWaitId(sessionId, { sessionPath: task.sessionPath || "" });
+      if (liveId !== sessionId) sessionId = liveId;
+    }
+    // 每一段 await 之后都要对号：等待可能被用户开口/关开关取消，或配置换代。
+    // 手动挂的等待不听开关，只认账本里的 token 还在不在。
+    const alive = () => quotaWaits.isActive(sessionId, token)
+      && (task.manual === true || (resumeEpoch === epoch && resumeConfig.enabled && resumeConfig.quotaResume));
+    const requeueAt = async (nextAt, note) => {
+      if (!alive()) return;
+      quotaWaits.reschedule(sessionId, token, Math.max(Date.now() + 1_000, Number(nextAt)), note);
+      await saveQuotaWaits();
+      await sdk.logger.info?.(`额度恢复续接：改到 ${formatQuotaWaitAt(Number(nextAt))} 再试（${note}）`, { sessionId });
+      void pushResumeProgress();
+      void syncQuotaBanners();
+    };
+    const requeue = (delayMs, note) => requeueAt(Date.now() + delayMs, note);
+
+    if ((task.attempts || 0) > QUOTA_MAX_ATTEMPTS) {
+      quotaWaits.cancel(sessionId);
+      await saveQuotaWaits();
+      await sdk.logger.warn(`额度恢复续接：试了 ${QUOTA_MAX_ATTEMPTS} 次还没成，不再自动试了`, { sessionId });
+      void pushResumeProgress();
+      void syncQuotaBanners();
+      return;
+    }
+
+    // 一、压缩：勾了「发送前先压缩」才压。手动挂的听它自己那笔选的 compact，不看全局设置。
+    // 混合版（2026-12-26 作者定）：触发限额时已经预压好、且之后这段对话没再被写过，
+    // 到点就直接发「继续哈」；上下文变过、没预压成或没勾压缩，到点再看要不要压。
+    const compactOn = task.manual === true ? task.compact === true : resumeConfig.quotaCompact === true;
+    let needCompact = compactOn;
+    if (needCompact && task.precompactedAt) {
+      let changed = true;
+      try {
+        const info = await resolveResumeTarget({ sessionId }, { force: true });
+        if (!alive()) return;
+        if (info && info.indexStale !== true && Number(info.modified) > 0) {
+          changed = Number(info.modified) > Number(task.precompactedAt) + 2_000;
+        }
+      } catch { changed = true; }
+      if (!changed) {
+        needCompact = false;
+        await sdk.logger.info(`额度恢复续接：触发时已压好且上下文没再变，跳过压缩`, { sessionId });
+      }
+    }
+    if (!compactOn) {
+      await sdk.logger.info(`额度恢复续接：这次不压缩，直接续接`, { sessionId });
+    }
+    if (needCompact) {
+      // 调用宿主自带的会话压缩（session:compact）。
+      try {
+        const result = await sdk.bus.request("session:compact", { sessionId, scope: "all" }, { timeoutMs: QUOTA_COMPACT_TIMEOUT_MS });
+        const noop = result?.noopReason ? `没压（${result.noopReason}）` : "已压缩";
+        await sdk.logger.info(`额度恢复续接：${noop}`, {
+          sessionId,
+          tokensBefore: result?.tokensBefore ?? null,
+          tokensAfter: result?.tokensAfter ?? null,
+          noopReason: result?.noopReason ?? null,
+        });
+      } catch (error) {
+        const raw = `${error?.code || ""} ${error?.message || error}`.trim();
+        await sdk.logger.warn(`额度恢复续接：压缩没成（${raw.slice(0, 160)}）`, { sessionId });
+        if (!alive()) return;
+        if (/not.?found|不存在|已归档/i.test(raw)) {
+          quotaWaits.cancel(sessionId);
+          await saveQuotaWaits();
+          await sdk.logger.info(`额度恢复续接：那段对话找不到了，等待作废`, { sessionId });
+          void pushResumeProgress();
+          void syncQuotaBanners();
+          return;
+        }
+        if (/session_busy|streaming|compacting|busy/i.test(raw)) {
+          await requeue(QUOTA_RETRY_DELAY_MS, "会话还在忙，晚点压缩再续");
+          return;
+        }
+        if (classifyQuotaWindow({ message: raw })) {
+          // 额度还没真恢复（比如重置时间估早了）：能查余量就重查，查不到就 10 分钟后再试。
+          // 不拿「默认 5 小时」来改期，否则一次试早会把等待拖长一大截。
+          let nextAt = 0;
+          if (shouldQueryCodexQuota(raw)) {
+            try {
+              const rawUsage = await fetchCodexUsage(sdk);
+              const usage = rawUsage ? normalizeQuotaUsage(rawUsage, Date.now()) : null;
+              const fromUsage = quotaWaitFromUsage(usage, Date.now());
+              if (fromUsage && fromUsage.recovered === false && fromUsage.resetAt) {
+                if (fromUsage.resetAt - Date.now() > QUOTA_MAX_WAIT_MS) {
+                  // 真实恢复时间超过一天（周限额之类）：不等了（作者 2026-12-26 划的范围）。
+                  quotaWaits.cancel(sessionId);
+                  await saveQuotaWaits();
+                  await sdk.logger.info(`额度恢复续接：恢复时间超过一天，不等了`, { sessionId });
+                  void pushResumeProgress();
+                  void syncQuotaBanners();
+                  return;
+                }
+                if (fromUsage.resetAt > Date.now() + 60_000) nextAt = fromUsage.resetAt;
+              }
+            } catch { nextAt = 0; }
+          }
+          await requeueAt(nextAt || Date.now() + QUOTA_RETRY_DELAY_MS, "额度还没恢复");
+          return;
+        }
+        // 其它原因（未授权、宿主不支持压缩等）：压缩不是发不发的前置条件，接着发，日志已记。
+      }
+    }
+
+    if (!alive()) return;
+    // 额度墙已经过了：先把那条「这次不续」的封锁清掉，再走普通的发送/等待结果的路。
+    // 不然这一发之后再真遇到别的故障，也会被旧封锁按成 ignore。
+    resumeTracker.markRecovered(sessionId, task.agentId || "");
+    // 二、压缩后再发「继续哈」：复用断点续接的发送通道（steer），发出去后由 markAwaiting 等真实结果。
+    const sent = await sendResumeContinue(sessionId, task.agentId || "", { epoch, manual: task.manual === true, quota: true });
+    if (!sent) {
+      if (alive()) await requeue(QUOTA_RETRY_DELAY_MS, "续接没发出去");
+      return;
+    }
+    quotaWaits.complete(sessionId, token);
+    await saveQuotaWaits();
+    await sdk.logger.info(`额度恢复续接：「继续哈」已发出`, { sessionId });
+    void pushResumeProgress();
+    void syncQuotaBanners();
+  }
+
   async function handleResumeEvent(event, sessionPath) {
     if (!event) return;
     // 子代理会话不进断点续接：那是伙伴派出去干活的一次性会话，没有「用户窗口没说完」
     // 这回事。2026-10-19 实机：一轮里派了四个子代理，四段会话各弹了一张续接卡。
     if (isSubagentSessionPath(sessionPath)) return;
+    // 撞额度墙的错误原文先记一笔：手动挂载（小工具里点的）要靠它认「这个窗口是不是真在限额、还有多久」。
+    // 要放在总开关早退之前：自动续接关着时，手动挂照样用得上这条线索。
+    if (String(event?.type || "") === "error") {
+      try {
+        const signal = { errorMessage: event.message, error: event.error, reason: event.reason };
+        if (classifyQuotaWindow(signal)) {
+          const text = quotaSignalText(signal);
+          const target = await resolveResumeTargetLite({ sessionId: String(event.sessionId || ""), sessionPath });
+          const sid = target?.sessionId || sessionIdFromPath(sessionPath) || String(event.sessionId || "");
+          if (text && sid) rememberQuotaEvidence(resumeTracker.canonicalId(sid), text);
+        }
+      } catch { /* 只给手动挂做依据，拿不到就算了 */ }
+    }
     // 循环续接的兜底判定必须走在断点续接总开关的早退之前：
     // 手动「这次接几轮」起的循环跟断点总开关是两笔账（开关只管断点那一半），
     // 而且已经发出去的那几句仍需要轮末判定才能往下接。
@@ -3094,17 +3944,24 @@ activeFusionServiceDispose = disposeFusionService;
     // 这次断联是额度/欠费/鉴权，续也续不回来。登完这个标记，后面的路（包括 90 秒卡住兜底）
     // 就都不会再补「继续哈」。2026-10-25 用户提的就是这一类：不该续的时候别续。
     if (String(event?.type || "") === "error") {
-      const blocker = classifyResumeBlocker({ errorMessage: event.message, error: event.error, reason: event.reason });
+      const blockerSignal = { errorMessage: event.message, error: event.error, reason: event.reason };
+      const blocker = classifyResumeBlocker(blockerSignal);
       if (!blocker) return;
       const target = await resolveResumeTargetLite({ sessionId: String(event.sessionId || ""), sessionPath });
       if (stale()) return;
       if (isSubagentSessionTarget({ ...(target || {}), path: target?.path || sessionPath || "" })) return;
       const key = target?.sessionId || sessionIdFromPath(sessionPath) || String(event.sessionId || "");
       if (!key) return;
+      const blockedKey = resumeTracker.canonicalId(key);
+      // 额度窗口用完（5 小时 / 周限额）并且开了「额度恢复后续接」：记一笔等待，
+      // 到点先压缩再加入「继续哈」。其余额度（欠费、余额）、鉴权照旧封锁。
+      if (blocker.kind === "quota" && resumeConfig.quotaResume) {
+        await registerQuotaWait({ sessionId: blockedKey, sessionPath: sessionPath || target?.path || "", agentId: target?.agentId || event.agentId || "", signal: blockerSignal });
+        if (stale()) return;
+      }
       const already = resumeTracker.isBlocked(key);
       resumeTracker.markBlocked(key, target?.agentId || event.agentId || "", blocker);
       if (already?.kind === blocker.kind) return;
-      const blockedKey = resumeTracker.canonicalId(key);
       resumeSignals.delete(blockedKey);
       stuckProbeAt.delete(blockedKey);
       if (resumeNoticeKey === blockedKey && resumeNoticeSource !== "loop_confirm") void pushResumeNotice(null);
@@ -3164,6 +4021,11 @@ activeFusionServiceDispose = disposeFusionService;
       // 不排队、不推卡、也不发「继续哈」—— 2026-10-25 用户提的就是这个：
       // 这种时候再补一句，只会再撞一次墙，白花一次调用。
       // 只记一条日志说明原因（不写正文），并把这条会话从待执名单里拿掉。
+      if (verdict?.blocker === "quota" && resumeConfig.quotaResume) {
+        // 同上：额度窗口能等回来的，先记 Waiting；到点由 pumpQuotaResume 接着办。
+        await registerQuotaWait({ sessionId: resumeTracker.canonicalId(key), sessionPath: normalized.sessionPath || sessionPath || target?.path || "", agentId, signal: normalized });
+        if (stale()) return;
+      }
       if (verdict?.blocker) {
         const blockedKey = resumeTracker.canonicalId(key);
         resumeSignals.delete(blockedKey);
@@ -3197,6 +4059,11 @@ activeFusionServiceDispose = disposeFusionService;
       const canonicalKey = resumeTracker.canonicalId(sessionId);
       resumeTracker.markRecovered(sessionId, target?.agentId || event.agentId || "");
       resumeSignals.delete(canonicalKey);
+      // 会话自己恢复了一轮（终于出正文了）：还在等的额度恢复作废。
+      if (quotaWaits.get(canonicalKey)) {
+        quotaWaits.cancel(canonicalKey);
+        void saveQuotaWaits();
+      }
       // 会话自己好了，就把桥上那条提醒收掉。但别把别的窗口那条也收了——
       // 以前这里无条件清，两个窗口同时出状况时先好的那个会把另一个的提醒弄丢。
       // handleResumeEvent 是事件钩子，这里不 await，只发起不等。
@@ -3241,6 +4108,7 @@ activeFusionServiceDispose = disposeFusionService;
         }
         // 输入框上方那两条提示：用户手动关掉时记一笔，不再重挂。
         if (String(event?.type || "").includes(":banner")) {
+          if (noteQuotaBannerEvent(event, sessionPath)) return;
           if (noteShutdownBannerEvent(event, sessionPath)) return;
           if (noteQueueBannerButton(event, sessionPath)) return;
           if (noteQueueBannerDismissed(event, sessionPath)) return;
@@ -3259,8 +4127,10 @@ activeFusionServiceDispose = disposeFusionService;
   void syncShutdownBanner();
   const shutdownBannerTimer = setInterval(() => { void syncShutdownBanner(); }, 12_000);
   shutdownBannerTimer.unref?.();
-  const resumeTimer = setInterval(() => { void pumpResume(); }, 5_000);
+  const resumeTimer = setInterval(() => { void pumpResume(); void pumpQuotaResume(); }, 5_000);
   resumeTimer.unref?.();
+  // 启动/重载后，把还在等的额度恢复横幅挂回去（重载前挂过的不会自己跑回来）。
+  void syncQuotaBanners();
   const cardAsks = createCardAskRegistry();
   const nativeResults = new Map();
   const nativeResultKey = (sessionPath) => `nativeAskResult:${sessionPath}`;
@@ -3620,6 +4490,40 @@ activeFusionServiceDispose = disposeFusionService;
       const config = await applyResumeConfig(body?.config || {});
       return c.json({ ok: true, config });
     });
+    // 小工具里手动挂「等额度恢复后自动发继续哈」：不看断点总开关开没开。
+    app.get("/quota-resume/manual", async (c) => {
+      const sessionId = String(c.req.query("sessionId") || "").trim();
+      const wait = sessionId ? quotaWaits.get(sessionId) : null;
+      return c.json({
+        ok: true,
+        active: Boolean(wait),
+        wait: wait ? { sessionId: wait.sessionId, resetAt: wait.resetAt, resetText: formatQuotaWaitAt(wait.resetAt), source: wait.source, manual: wait.manual === true, compact: wait.compact === true } : null,
+        // 小工具拨片的记忆：上次手动挂时选的是「先压缩」还是「不压缩」。
+        compactChoice: await readQuotaManualCompact(),
+      });
+    });
+    app.post("/quota-resume/manual", async (c) => {
+      let body;
+      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "参数读不出来。" }, 400); }
+      const sessionId = String(body?.sessionId || "").trim();
+      if (!sessionId) return c.json({ ok: false, error: "不知道是哪个窗口。" }, 400);
+      if (quotaWaits.get(sessionId)) {
+        cancelQuotaWait(sessionId, "在小工具里点掉了");
+        return c.json({ ok: true, active: false, message: "撤掉了，到点不会自动发。" });
+      }
+      const compact = typeof body?.compact === "boolean" ? body.compact : null;
+      const armed = await armQuotaResumeManual(sessionId, { compact });
+      if (armed.ok && compact !== null) await saveQuotaManualCompact(compact);
+      return c.json(armed, armed.ok ? 200 : 409);
+    });
+    // 小工具拨片切换「先压缩 / 不压缩」时把选择记住（只影响下次手动挂，不改设置页那个全局开关）。
+    app.post("/quota-resume/manual-compact", async (c) => {
+      let body;
+      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "参数读不出来。" }, 400); }
+      if (typeof body?.compact !== "boolean") return c.json({ ok: false, error: "没说定压不压。" }, 400);
+      await saveQuotaManualCompact(body.compact);
+      return c.json({ ok: true, compact: body.compact });
+    });
     app.get("/resume-status", async (c) => {
       const sessionId = String(c.req.query("sessionId") || "");
       return c.json({
@@ -3671,6 +4575,8 @@ activeFusionServiceDispose = disposeFusionService;
         idleSeconds: Math.round((status.idleForMs || 0) / 1000),
         needSeconds: Math.round((state.idleMs || 0) / 1000),
         countdownSeconds: Math.round((status.countdownLeftMs || 0) / 1000),
+        quotaPending: Number(status.quotaPending || 0),
+        quotaNextAt: Number(status.quotaNextAt) > 0 ? Number(status.quotaNextAt) : null,
         sinceArmedSeconds: Math.round((status.sinceArmedMs || 0) / 1000),
         result: state.result || null,
         cancelReason: state.cancelReason || null,

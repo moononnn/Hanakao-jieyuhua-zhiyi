@@ -280,6 +280,23 @@ test("发出去的那一发在等到真实回复前不补发，计数也不会�
   assert.equal(next.attempt, 2);
 });
 
+test("额度续接发出的「继续哈」等到上限也不自动补发第二句", () => {
+  let clock = 1_000;
+  const tracker = createResumeTracker({ now: () => clock, autoResume: true, maxConsecutive: 3, cooldownMs: 0, stuckTimeoutMs: 30_000, awaitingTimeoutMs: 30_000 });
+  tracker.markAwaiting("sess_q", "hanako", { autoRetry: false });
+  clock += 120_000;
+  const decision = tracker.resolve({ sessionId: "sess_q" });
+  assert.equal(decision.action, "ignore");
+  assert.equal(tracker.progressItems().length, 0, "不再把它当成待续接占着进度");
+  // 普通路径发出的那句照旧：等到上限算没成，可以按规则再续一次。
+  tracker.onAbnormal({ sessionId: "sess_r", agentId: "hanako" });
+  clock += 5_000;
+  assert.equal(tracker.resolve({ sessionId: "sess_r" }).action, "resume");
+  tracker.markAwaiting("sess_r", "hanako");
+  clock += 31_000;
+  assert.equal(tracker.resolve({ sessionId: "sess_r" }).action, "resume");
+});
+
 test("发送 RPC 失败：不占成功次数，也不后台一轮轮重发", () => {
   let clock = 1_000;
   const tracker = createResumeTracker({ now: () => clock, autoResume: true, maxConsecutive: 3, cooldownMs: 0 });

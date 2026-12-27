@@ -402,18 +402,44 @@ html[data-appearance="dark"] .send.done { color: #14201a; }
   background: var(--primary-soft);
 }
 
-/* 关机那张横跨两列：它比其它格都重，占一整行反而看着是故意的，不是落单。
-   横过来之后就把提示推到右边，像一条状态栏，免得右边空一大块。 */
-.tool-tile-wide { grid-column: 1 / -1; }
-
-.tool-tile-wide .tool-tile-body {
-  flex: 1 1 auto;
-  flex-direction: row;
-  align-items: baseline;
-  gap: 8px;
+/* 额度恢复续接格：右上角一颗小开关，旁边配一个小标题显示「压缩 / 不压缩」，
+   打开就是压缩，关掉就是不压缩（会记住上次选择）。颜色跟快捷面板自己的主题主色走。 */
+.quota-tile-wrap { position: relative; display: flex; min-width: 0; }
+.quota-tile-wrap .tool-tile { width: 100%; }
+/* 标题行给右上角「小标题 + 开关」让出位置；小字可以顶到开关下方。 */
+.quota-tile-wrap .tool-tile-label { padding-right: 68px; }
+.quota-compact-switch {
+  position: absolute; top: 8px; right: 7px;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 0; border: 0; background: transparent;
+  color: var(--muted); font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1;
+  cursor: pointer;
+  transition: color .18s ease;
 }
+.quota-compact-label { white-space: nowrap; }
+.quota-compact-track {
+  width: 32px; height: 18px; padding: 2px;
+  border: 1px solid var(--line); border-radius: 99px;
+  background: rgba(128, 138, 130, .22);
+  display: inline-flex; align-items: center;
+  transition: background .18s ease, border-color .18s ease;
+}
+.quota-compact-track > i {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(53, 73, 62, .22);
+  transition: transform .18s ease;
+}
+.quota-compact-switch[aria-checked="true"] { color: var(--primary-deep, var(--primary)); }
+.quota-compact-switch[aria-checked="true"] .quota-compact-track {
+  background: var(--primary); border-color: var(--primary-deep, var(--primary));
+}
+.quota-compact-switch[aria-checked="true"] .quota-compact-track > i { transform: translateX(14px); }
+.quota-compact-switch:disabled { opacity: .55; cursor: default; }
+.quota-compact-switch:focus-visible { outline: 2px solid var(--primary-deep, var(--primary)); outline-offset: 2px; }
 
-.tool-tile-wide .tool-tile-hint { margin-left: auto; }
+/* 关机格跟其它格子一样占一列（作者 2026-12-26：别做成长条，双列就行）。
+   原来 width: 100% 那套横条样式已移除；保存提醒仍单独占一整行。 */
 
 /* 保存提醒：单独一行，用自己的颜色和底，不跟按钮的小字混在一起。
    关机是不可逆动作，而它恰好管不了别的程序有没有存盘，

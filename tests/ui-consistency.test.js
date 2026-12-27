@@ -36,6 +36,12 @@ test("点击翻转的拨杆，保存时不能把自己当前状态当新值", as
     "button 拨杆不会自己翻转，保存时必须从反面或外部值取新状态");
 });
 
+test("概览拨杆开启时跟知意主色一致，不再写死浅薄荷绿", async () => {
+  const css = await readFile(new URL("../ui/assets/panel-layout.css", import.meta.url), "utf8");
+  assert.match(css, /\.zy-tg\.on\s*\{[^}]*var\(--mint-deep\)/);
+  assert.doesNotMatch(css, /#7cbb9f|#74b195|#6aa98d/i);
+});
+
 test("每个设置视图都有 view-head 和内容块骨架", () => {
   // market / handbook 是嵌进来的完整页面，自带页面头，不套这层壳。
   // overview 是概览型视图，内容块用 zy-ov-card 而不是 settings-section。

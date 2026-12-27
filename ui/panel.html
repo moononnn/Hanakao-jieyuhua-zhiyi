@@ -813,6 +813,23 @@
             </div>
             <div class="setting-row">
               <div class="setting-copy">
+                <h3>额度用完，等恢复后接着续</h3>
+                <p>5 小时限额这类一天之内会自己恢复的额度用完时，记下恢复时间；到点先让 Hana 把这段对话压缩一次，再替你发一句「继续哈」。超过一天才恢复的（比如周限额）不等，欠费、余额不足这类等不回来的也不管。能查到余量就以它为准（Codex 可查），查不到就按错误原文里的重置时间或 5 小时后试。会真的调用模型，也会用掉额度。</p>
+              </div>
+              <div class="segmented" id="resume-quota" role="group" aria-label="额度恢复后自动续">
+                <button type="button" data-value="on" aria-pressed="false" disabled>开着</button>
+                <button type="button" data-value="off" aria-pressed="true" disabled>关着</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3>发送前先压一下上下文</h3>
+                <p>额度恢复、要发「继续哈」之前，先让 Hana 把这段对话压缩一次，省得带着一长串旧上下文再撞额度。触发限额时如果压缩模型还能用，会先压好；压不成或上下文又变了，到点再压。不勾就只发「继续哈」，不压缩。</p>
+              </div>
+              <button id="resume-quota-compact" class="zy-tg" type="button" role="switch" aria-checked="true" aria-label="发送前先压缩上下文" disabled><i></i></button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
                 <h3>同一个窗口最多接几次</h3>
                 <p>1 到 10 次。接上了就重新计数，不会一直往同一个窗口里灌。</p>
               </div>

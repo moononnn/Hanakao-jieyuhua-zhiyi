@@ -940,6 +940,21 @@
           </span>
         </button>
 
+        <!-- 额度恢复续接：手动给这个窗口挂一笔「等额度恢复后自动发继续哈」；不看设置里那个自动开关。
+             右上角那颗小拨杆选「挂上后先压缩 / 不压缩」，会记住上次选择。 -->
+        <div class="quota-tile-wrap">
+          <button id="toggle-quota-resume" class="tool-tile" type="button" data-armed="0">
+            <span class="tool-tile-mark" aria-hidden="true">
+              <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M10 5.8V10l2.9 1.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </span>
+            <span class="tool-tile-body">
+              <span class="tool-tile-label" id="quota-resume-label">额度恢复续接</span>
+              <span class="tool-tile-hint" id="quota-resume-hint">限额了？恢复后先压缩再发「继续哈」</span>
+            </span>
+          </button>
+          <button id="quota-resume-compact" class="quota-compact-switch" type="button" role="switch" aria-checked="true" aria-label="挂上后先压缩上下文" title="先压缩：让 Hana 把前文压成摘要再发「继续哈」，点一下关掉"><span class="quota-compact-label" id="quota-resume-compact-label">压缩</span><span class="quota-compact-track" aria-hidden="true"><i></i></span></button>
+        </div>
+
         <button id="toggle-ball" class="tool-tile" type="button" data-armed="0">
           <span class="tool-tile-mark" aria-hidden="true">
             <svg viewBox="0 0 20 20"><circle cx="10" cy="4.9" r="2" fill="currentColor" opacity=".5"></circle><circle cx="14.2" cy="7.8" r="2" fill="currentColor" opacity=".5"></circle><circle cx="12.6" cy="12.7" r="2" fill="currentColor" opacity=".5"></circle><circle cx="7.4" cy="12.7" r="2" fill="currentColor" opacity=".5"></circle><circle cx="5.8" cy="7.8" r="2" fill="currentColor" opacity=".5"></circle><circle cx="10" cy="10" r="1.6" fill="currentColor"></circle></svg>
@@ -972,7 +987,7 @@
           </span>
         </button>
 
-        <button id="toggle-shutdown" class="tool-tile tool-tile-wide" type="button" data-armed="0">
+        <button id="toggle-shutdown" class="tool-tile" type="button" data-armed="0">
           <span class="tool-tile-mark" aria-hidden="true">
             <svg viewBox="0 0 20 20"><path d="M10 3.4v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path><path d="M6.3 5.7a6.1 6.1 0 1 0 7.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
           </span>
