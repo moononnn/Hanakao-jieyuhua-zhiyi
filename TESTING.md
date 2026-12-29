@@ -1,5 +1,14 @@
 # 测试
 
+## 2026-12-29 发布 0.12.0 验证记录
+
+- 发布前 preflight 先拦两处私名/工作台路径：`TESTING.md` 旧记录里出现私名与工作台路径、`tests/download-status.test.js` 一条断言正则里写死工作台路径；改为中性说法与去掉路径分支后重跑通过（README capability 提醒照旧，不阻断）。
+- 全量 verify：首次因 `tests/custom-model.test.js` 的 PowerShell 加密 10 秒超时失败一项（并发环境波动，单跑 7/7），重跑 Node 1091 项中 1088 通过、0 失败、3 项既有跳过；Python 127 项中 1 项既有跳过、其余通过。
+- 最终官方包：`app-jiegehua-zhiyi-0.12.0.zip`（318 条目，12288343 字节，SHA-256 `c9ba5d160de6bd962e138f75fbf4af3adfc018d390e5dadf3a6a4643aa190b38`）；entry 202717 字节，SHA-256 `9eaa09cce4cb034ae30ac1b36e421681c360f2ea4e8a9ec497341174f16c5ba6`。
+- 发布副本测试：1088 项通过、0 失败；语法检查（100 个 js/mjs、8 个 py）通过。独立审包 pass（318 条目双指纹与 unpacked/audit 一致；对照源码 318 对 318，313 字节一致、5 仅换行归一；配方无变化；红线文本/二进制 0 命中、授权反馈邮箱 4 行；capability 21 项与 v0.11.0 相同、网络白名单无变化；定向 32 项全过）。
+- 线上：commit `788489a` → CI run 52467689327 success → bind-commit → freeze → Release v0.12.0 上传 ZIP+entry，回下载双指纹一致 → 市场 PR #237 更新（head `80012ab`）validate-pr pass。
+- 审包伙伴标注的非阻断项：`assets/exec/zhiyi-jump-install.mjs` 的 `backupOnce` 吞备份异常仍继续写，建议备份失败即中止；README「Hana 升级会自己补装」只在借用提个醒通道（bundlesReady）时成立，自装后升级需重手点；执行器 `--allow-fs-write` 覆盖整个 Hana 家目录偏宽；inputStatus 新项零宽占位投影前可能闪空。
+
 ## 2026-12-28 输入栏下载进度签改为会话监听（未发布）
 
 - 需求：分享版得通用——别人装了知意，某段会话里下载东西就自动出现进度签，满了点一下就消失；不读本机固定路径，也不靠什么配置。
