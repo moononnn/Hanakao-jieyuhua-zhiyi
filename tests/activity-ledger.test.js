@@ -323,3 +323,50 @@ test("超出最大探测会话数不得被标记为全量扫描", async () => {
   assert.equal(sample.sessions.probedCount, 1);
   assert.equal(sample.sessions.complete, false);
 });
+
+// 2026-12-29 复查：前一夜的关机被一条收不到收工信号的旧忙拖死。
+// 会话层 session:context 当场报 idle，账本还记着忙，两边打架时得听会话层的。
+test("会话层当场说停了，账本还记着忙也不拦", async () => {
+  const now = Date.now();
+  const ledger = createActivityLedger();
+  ledger.note({ type: "turn_start" }, "/tmp/stuck.jsonl", now);
+  const sdk = {
+    bus: {
+      request: async (name) => {
+        if (name === "session:list") return { sessions: [{ sessionId: "sess_stuck", path: "/tmp/stuck.jsonl", modified: now }] };
+        if (name === "session:context") return { isStreaming: false, isCompacting: false, pendingMessageCount: 0 };
+        return null;
+      },
+    },
+    tasks: { list: async () => [] },
+  };
+  const snapshot = await sampleIdleSnapshot(sdk, { activityLedger: () => ledger });
+  assert.equal(snapshot.busy.length, 0, "会话层说它没在干活，账本那条旧忙不算数");
+  assert.equal(snapshot.events.ignoredBySessions, 1, "放掉了几条要看得见");
+  assert.equal(snapshot.events.busyCount, 1, "账本自己还记着忙，只是不拿来拦关机");
+  const summary = summarizeSnapshot(snapshot);
+  const verdict = judgeIdle({ idleMs: 600_000, maxWaitMs: 3_600_000, armedAt: 1_000, idleSince: 1_000 }, summary, 1_001_000);
+  assert.equal(verdict.busy, false);
+  assert.equal(verdict.fire, true);
+});
+
+test("会话层说停了只放它自己那条，别的账本忙照拦", async () => {
+  const now = Date.now();
+  const ledger = createActivityLedger();
+  ledger.note({ type: "turn_start" }, "/tmp/stuck.jsonl", now);
+  ledger.note({ type: "turn_start" }, CODE_PATH, now);
+  const sdk = {
+    bus: {
+      request: async (name) => {
+        if (name === "session:list") return { sessions: [{ sessionId: "sess_stuck", path: "/tmp/stuck.jsonl", modified: now }] };
+        if (name === "session:context") return { isStreaming: false, pendingMessageCount: 0 };
+        return null;
+      },
+    },
+    tasks: { list: async () => [] },
+  };
+  const snapshot = await sampleIdleSnapshot(sdk, { activityLedger: () => ledger });
+  assert.equal(snapshot.busy.length, 1);
+  assert.equal(snapshot.busy[0].path, CODE_PATH, "Code 页那段探不到，账本照旧拦");
+  assert.equal(snapshot.events.ignoredBySessions, 1);
+});

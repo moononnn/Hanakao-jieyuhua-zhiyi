@@ -153,6 +153,10 @@ import {
   pickEditableText,
   readPanelState,
 } from "./lib/suggest-panel.js";
+import { DOWNLOAD_INPUT_STATUS_ID, DOWNLOAD_STYLE_KEY, buildDownloadAggregateView, listDownloadStyles, normalizeDownloadStyle } from "./lib/download-status.js";
+import { DOWNLOAD_SWEEP_MS, createDownloadWatcher } from "./lib/download-watch.js";
+import { createJumpInstaller } from "./lib/jump-install.js";
+import { pageForSessionRow, pickDownloadJumpTarget } from "./lib/download-jump.js";
 import {
   ASK_TOOL_SCHEMA,
   buildAskMessage,
@@ -669,6 +673,40 @@ function installBallShutdownHooks() {
 
 export default defineApp(async (sdk) => {
   await sdk.logger.info("jiegehua-zhiyi loaded");
+  // 输入栏下载签要盖的「热会话」：Code 页的会话不在 session:list 里（宿主给 v2 App 的
+  // session:list 只开 home/app 两个 namespace），靠钩子和全局事件里带的 sessionId 记
+  // 下最近用过的几个，装载时补进下载签的隐藏名单。
+  const downloadHotSessionIds = [];
+  const DOWNLOAD_HOT_SESSIONS_KEY = "zhiyiDownloadHotSessionIds";
+  // 重载后 session:list 还是看不到 Code 页的会话；把用过的会话号存下来，
+  // 启动头一秒就能把它们输入栏里声明的默认空项盖掉，不用等新事件。
+  try {
+    const savedHot = await sdk.storage.global.get(DOWNLOAD_HOT_SESSIONS_KEY, []);
+    if (Array.isArray(savedHot)) {
+      for (const raw of savedHot) {
+        const id = String(raw || "").trim();
+        if (id && !downloadHotSessionIds.includes(id)) downloadHotSessionIds.push(id);
+      }
+      if (downloadHotSessionIds.length > 30) downloadHotSessionIds.length = 30;
+    }
+  } catch {}
+  // 下载进度监听器：等 6236 行附近的辅助函数都声明好之后才装上，事件里没装就跳过。
+  let downloadWatcher = null;
+  function noteDownloadSessionId(raw) {
+    const id = String(raw || "").trim();
+    if (!id) return;
+    const index = downloadHotSessionIds.indexOf(id);
+    if (index >= 0) downloadHotSessionIds.splice(index, 1);
+    downloadHotSessionIds.unshift(id);
+    if (downloadHotSessionIds.length > 30) downloadHotSessionIds.length = 30;
+    try { void sdk.storage.global.set(DOWNLOAD_HOT_SESSIONS_KEY, [...downloadHotSessionIds]).catch(() => {}); } catch {}
+    // 钩子里刚认出来的会话号（Code 页等）也立刻盖一次：没下载就藏掉声明里那个空项。
+    try {
+      if (downloadWatcher && !downloadChipApplied.has(id)) {
+        void applyDownloadChip(id, currentDownloadView()).catch(() => {});
+      }
+    } catch {}
+  }
   // 钩子每轮都要读几份配置，而宿主给 App 的反向 RPC 只有 128 个并发槽（bundle 里的
   // MAX_PENDING）。钩子里只要有一个调用排在队尾撞上限，宿主就把**整条判定**丢掉
   // （日志里是 adjudicator threw ... App RPC concurrency limit reached），一次 Ask 引导
@@ -804,6 +842,7 @@ export default defineApp(async (sdk) => {
     if (isSubagentHook(invocation)) return undefined;
     // 循环续接：用户自己开口就停（循环自己补发的那句要排除在外）。
     const loopSessionId = String(invocation?.session?.sessionId || "");
+    if (loopSessionId) noteDownloadSessionId(loopSessionId);
     rememberSessionPath(invocation?.session?.path || invocation?.session?.sessionPath, loopSessionId);
     const incomingPrompt = String(invocation?.prompt || "");
     inlineReading.start(invocation?.session, incomingPrompt);
@@ -907,6 +946,7 @@ export default defineApp(async (sdk) => {
   // 在下游清卡治不了根：清掉的是显示，模型看的还是带卡的历史，下一轮又写一张。
   // 所以在这里把发给模型的历史也洗干净：它看不见这个格式，就慢慢不会再写。
   await sdk.hooks.onDecision("provider/before-request", async (invocation) => {
+    if (!isSubagentHook(invocation)) noteDownloadSessionId(invocation?.session?.sessionId);
     const payload = invocation?.payload;
     if (!payload || typeof payload !== "object") return undefined;
     let next = stripSummaryFromPayload(payload);
@@ -943,6 +983,7 @@ export default defineApp(async (sdk) => {
   await sdk.hooks.onDecision("messages/post-assistant", async (invocation) => {
     // 子代理会话整条跳过：不贴速览卡、不跑速览模型、不记账。
     if (isSubagentHook(invocation)) return undefined;
+    noteDownloadSessionId(invocation?.session?.sessionId);
     // 排队话单：这一轮说完了，把下一句送进去。
     // 带工具调用的那条不算「说完了」：那是一轮里的中间段，提前送下一句会把 ta 打断。
     //
@@ -4094,7 +4135,33 @@ activeFusionServiceDispose = disposeFusionService;
         try {
           activityLedger.note(event, sessionPath);
         } catch {}
+        // Code 页会话不在 session:list 里，从全局事件里把 sessionId 记下来给下载签用。
+        try { if (event?.sessionId) noteDownloadSessionId(event.sessionId); } catch {}
+        // 下载进度：会话里跑下载命令时，宿主把命令输出推成 tool_execution_update，
+        // 下载监听器从里面认百分比；全局汇总后的那条进度盖给每个窗口，也顺手记下新见过的会话号。
+        try {
+          if (downloadWatcher) {
+            const pathKey = String(sessionPath || "").trim();
+            const type = String(event?.type || "");
+            if (pathKey) {
+              const eventSessionId = String(event?.sessionId || "").trim();
+              if (eventSessionId) {
+                downloadPathToId.set(pathKey, eventSessionId);
+                downloadIdSet.add(eventSessionId);
+              }
+            }
+            if (type === "session_closed" && pathKey) {
+              downloadWatcher.forget(pathKey);
+              scheduleDownloadChipPush();
+            }
+            if (downloadWatcher.noteEvent(event, pathKey)) scheduleDownloadChipPush();
+            // 新冒头的会话号（Code 页、新开的窗口）第一次见到就立刻把默认空项盖掉/
+            // 盖上当前进度，不然它在事件来之前一直挂着声明里的空项（悬停还有 tooltip）。
+            if (pathKey) ensureDownloadChipForPath(pathKey, String(event?.sessionId || ""));
+          }
+        } catch {}
         // 新会话默认会显示输入栏那个按钮，开关关着时得补一次盖住。
+        // syncInputStatusVisibility 末尾会用新名单顺手把下载签也盖一遍。
         if (event === "session_created") {
           void currentInputButtonEnabled()
             .then((enabled) => syncInputStatusVisibility(enabled))
@@ -4208,6 +4275,11 @@ activeFusionServiceDispose = disposeFusionService;
   const bubbleDisabledAtLoad = !!(await sdk.storage.global.get(BUBBLE_DISABLED_KEY, false));
   if (!bubbleDisabledAtLoad) bubbleInstaller.start();
   let bubbleRuntimeHits = 0;
+  const jumpInstaller = createJumpInstaller(sdk);
+  jumpInstaller.start();
+  let downloadChipStyle = normalizeDownloadStyle(await sdk.storage.global.get(DOWNLOAD_STYLE_KEY, "sakura"));
+  let downloadJumpPending = null; // 渲染层脚本每秒来问：点完「下好咯」该跳去哪段对话
+  let jumpPollLastKey = ""; // 渲染层来取的探针日志去重
   const shortcutIcons = createShortcutIcons(sdk);
   const favoritesStore = createFavoritesStore(sdk);
   // 收藏的「收自哪段对话」：拿着会话编号/路径去问宿主要展示名。
@@ -4350,6 +4422,34 @@ activeFusionServiceDispose = disposeFusionService;
       await bubbleInstaller.selfHeal();
       const state = bubbleInstaller.state();
       return c.json({ ok: true, installed: state.ok === true, state, disabled: false });
+    });
+
+    // ─── 下载签：进度签样式 + 点击跳转目标 + 设置页的补丁安装状态 ───
+    app.get("/download-style", (c) => c.json({ ok: true, style: downloadChipStyle, styles: listDownloadStyles() }));
+    app.post("/download-style", async (c) => {
+      let body;
+      try { body = await c.req.json(); } catch { return c.json({ ok: false, error: "没读懂这次提交。" }, 400); }
+      const next = normalizeDownloadStyle(body && body.style);
+      downloadChipStyle = next;
+      await sdk.storage.global.set(DOWNLOAD_STYLE_KEY, next);
+      scheduleDownloadChipPush();
+      return c.json({ ok: true, style: next, styles: listDownloadStyles() });
+    });
+    app.get("/download-jump-pending", (c) => {
+      const key = downloadJumpPending ? String(downloadJumpPending.ts) : "none";
+      if (key !== jumpPollLastKey) {
+        jumpPollLastKey = key;
+        void sdk.logger.info(key === "none" ? "下载跳转：渲染层来取（还没有目标）" : `下载跳转：渲染层来取（拿到 ${key}）`).catch(() => {});
+      }
+      return c.json({ ok: true, jump: downloadJumpPending });
+    });
+    app.get("/download-jump-status", async (c) => {
+      await jumpInstaller.check();
+      return c.json({ ok: true, ...jumpInstaller.state() });
+    });
+    app.post("/download-jump-install", async (c) => {
+      await jumpInstaller.install();
+      return c.json({ ok: true, ...jumpInstaller.state() });
     });
 
     // ─── 快捷图标：桌面 / 开始菜单 / 任务栏里的 Hana 快捷方式换成 Hana 自带那几款 ───
@@ -5895,13 +5995,18 @@ activeFusionServiceDispose = disposeFusionService;
   // （这一点以前只当成注释写了，实际上第一条报错就会被上层当成装载失败，
   // 日志里是「plugin "jiegehua-zhiyi" failed to load」。2026-10-28 实机撞上）
   let hideSyncFailures = 0;
+  // 上面那趟同步拿到的会话名单。下载进度签要把 session:list 里的**全部**会话都盖一遍
+  // （不然只盖最近 40 个，老的窗口就一直挂着声明的默认空项、悬停还有 tooltip）；
+  // 按钮显隐那趟仍只看最近 40 个，免得每轮 RPC 太多。
+  let recentInputSessionIds = [];
 
   async function syncInputStatusVisibility(enabled) {
     let rows = [];
+    let allSessionIds = [];
     try {
       const result = await sdk.bus.request("session:list", { scope: "all" }, { timeoutMs: 8000 });
       const list = Array.isArray(result) ? result : result?.sessions;
-      rows = (Array.isArray(list) ? list : [])
+      const sorted = (Array.isArray(list) ? list : [])
         .map((row) => ({
           sessionId: String(row?.sessionId || "").trim(),
           // modified 是 ISO 字符串（"2026-11-04T08:16:08.730Z"）。
@@ -5910,8 +6015,9 @@ activeFusionServiceDispose = disposeFusionService;
           stamp: Date.parse(String(row?.modified || "")) || Number(row?.modified) || 0,
         }))
         .filter((row) => row.sessionId)
-        .sort((a, b) => b.stamp - a.stamp)
-        .slice(0, 40);
+        .sort((a, b) => b.stamp - a.stamp);
+      allSessionIds = sorted.map((row) => row.sessionId);
+      rows = sorted.slice(0, 40);
     } catch (error) {
       await sdk.logger.warn("列会话失败，输入栏按钮显隐没同步", { code: error?.code || "SESSION_LIST_ERROR" });
       return;
@@ -5926,6 +6032,7 @@ activeFusionServiceDispose = disposeFusionService;
         rows.unshift({ sessionId: panelSession, stamp: Date.now() });
       }
     } catch {}
+    recentInputSessionIds = [...new Set([...allSessionIds, ...rows.map((row) => row.sessionId)])];
     let done = 0;
     for (const row of rows) {
       try {
@@ -5952,6 +6059,9 @@ activeFusionServiceDispose = disposeFusionService;
         }
       } catch {}
     }
+    // 名单刚刷新过，顺手把全局下载签也按新名单盖一遍（热会话跟当前视图，剩下的盖隐藏）。
+    void syncDownloadChipNow().catch(() => {});
+    void hideDefaultChipOnListedSessions().catch(() => {});
   }
 
   // 一页不剩时，把已经挂着的面板收掉：空白板子杵在输入框上比不显示更迷惑。
@@ -6198,6 +6308,201 @@ activeFusionServiceDispose = disposeFusionService;
       }
     };
     const timer = setTimeout(() => { void runOnce(0); }, 4000);
+    timer.unref?.();
+  };
+
+  // ── 输入栏的下载进度签 ──
+  // 不再读固定路径的 progress.json：会话里跑命令时，Hana 会把命令最新输出随
+  // tool_execution_update 推出来（每 ~100ms），downloadWatcher 从里面认出常见下载
+  // 工具的百分比。所有窗口的输入栏盖同一条全局进度：多个下载同时跑时百分比取平均，
+  // 悬停提示里列出全部；全下完写「✿✿✿✿✿✿✿ 下好咯」，点任意窗口那行所有窗口一起收走。
+  const downloadChipApplied = new Map(); // sessionId -> 上次盖上去的签名
+  const downloadPathToId = new Map(); // sessionPath -> sessionId
+  const downloadIdSet = new Set(); // 事件里见过的会话号（Code 页/新窗口也能补上）
+  let downloadPushTimer = null;
+  let downloadLoggedKey = "hide";
+
+  async function resolveDownloadSessionId(sessionPath) {
+    const path = String(sessionPath || "").trim();
+    if (!path) return "";
+    const cached = downloadPathToId.get(path);
+    if (cached) return cached;
+    let id = "";
+    try {
+      const got = await sdk.bus.request("session:get", { scope: "all", sessionPath: path }, { timeoutMs: 4_000 });
+      const row = got?.session || got;
+      id = String(row?.sessionId || "").trim();
+    } catch {}
+    // 不拿 session:list 兜底：session:list 既不含 Code 页会话，也贵（事件一多会把名单拉爆，
+    // 断点续接那边有历史教训）；session:get 按路径已经能认全，认不出就下次再说。
+    if (id) {
+      downloadPathToId.set(path, id);
+      downloadIdSet.add(id);
+    }
+    return id;
+  }
+
+  async function applyDownloadChip(sessionId, view) {
+    if (!sessionId) return;
+    const signature = view ? `show\u0000${view.text}\u0000${view.tooltip}` : "hide";
+    if (downloadChipApplied.get(sessionId) === signature) return;
+    try {
+      if (view) {
+        await sdk.inputStatus.set({
+          sessionId,
+          id: DOWNLOAD_INPUT_STATUS_ID,
+          visible: true,
+          text: view.text,
+          tooltip: view.tooltip,
+        });
+      } else {
+        await sdk.inputStatus.set({ sessionId, id: DOWNLOAD_INPUT_STATUS_ID, visible: false });
+      }
+      downloadChipApplied.set(sessionId, signature);
+    } catch (error) {
+      // 「has no declared input status item」说明声明还没投影进宿主贡献表，别再撞。
+      if (/no declared input status/i.test(String(error?.message || ""))) return;
+    }
+  }
+
+  function collectDownloadIds() {
+    // 不再把 session:list 里几百个会话都拉进来：那样每次进度变化、点一下收起来
+    // 都得往几百个会话逐个写字，光等 RPC 就要十几秒，输入栏那个按钮还一直转圈。
+    // 现在只盖热会话（最近用过的）、这次见过事件的会话、正在下载的会话和
+    // 当前还亮着签的会话；剩下那几百个只在装载/会话新增时盖一次「藏起来」。
+    const ids = new Set(downloadHotSessionIds);
+    for (const id of downloadIdSet) ids.add(id);
+    for (const id of downloadPathToId.values()) ids.add(id);
+    for (const [id, signature] of downloadChipApplied) {
+      if (signature !== "hide") ids.add(id);
+    }
+    return ids;
+  }
+
+  // session:list 里那一大堆只盖一次：把声明里那个默认空项藏掉（不进下载广播名单）。
+  async function hideDefaultChipOnListedSessions() {
+    for (const id of recentInputSessionIds) {
+      if (downloadChipApplied.has(id)) continue;
+      await applyDownloadChip(id, null);
+    }
+  }
+
+  function currentDownloadView() {
+    if (!downloadWatcher) return null;
+    try {
+      return buildDownloadAggregateView(downloadWatcher.snapshots(), downloadChipStyle);
+    } catch {
+      return null;
+    }
+  }
+
+  const downloadResolvePending = new Set();
+
+  // 见到某段会话的任何事件时调：认它的 sessionId，没盖过就立刻盖一次当前状态
+  // （没有下载时就是 visible:false，把声明里默认的零宽空项藏掉）。
+  function ensureDownloadChipForPath(sessionPath, knownId = "") {
+    const path = String(sessionPath || "").trim();
+    if (!path || !downloadWatcher) return;
+    const id = String(knownId || downloadPathToId.get(path) || "").trim();
+    if (id) {
+      if (downloadPathToId.get(path) !== id) downloadPathToId.set(path, id);
+      downloadIdSet.add(id);
+      void applyDownloadChip(id, currentDownloadView()).catch(() => {});
+      return;
+    }
+    if (downloadResolvePending.has(path)) return;
+    downloadResolvePending.add(path);
+    void resolveDownloadSessionId(path).then((resolved) => {
+      if (!resolved || !downloadWatcher) return;
+      downloadIdSet.add(resolved);
+      return applyDownloadChip(resolved, currentDownloadView());
+    }).catch(() => {}).finally(() => downloadResolvePending.delete(path));
+  }
+
+  async function applyDownloadViewToAll(view) {
+    const ids = [...collectDownloadIds()];
+    if (!ids.length) return;
+    const logKey = view ? `${view.text}\u0000${view.tooltip}` : "hide";
+    if (downloadLoggedKey !== logKey) {
+      downloadLoggedKey = logKey;
+      try {
+        await sdk.logger.info(view ? `输入栏下载签：${view.text}` : "输入栏下载签：收起");
+      } catch {}
+    }
+    for (const sessionId of ids) {
+      await applyDownloadChip(sessionId, view);
+    }
+  }
+
+  // 事件来得很密（每 100ms 一次），合成一管：350ms 内只推最后一次全局状态。
+  function scheduleDownloadChipPush() {
+    if (downloadPushTimer) return;
+    downloadPushTimer = setTimeout(() => {
+      downloadPushTimer = null;
+      void applyDownloadViewToAll(currentDownloadView()).catch(() => {});
+    }, 350);
+    downloadPushTimer.unref?.();
+  }
+
+  async function syncDownloadChipNow() {
+    await applyDownloadViewToAll(currentDownloadView());
+  }
+
+  // 点「下好咯」时记下该跳去哪段对话：渲染层的 zhiyi-jump.js 会来取。
+  // 多个同时下完时 pickDownloadJumpTarget 挑了最近完成的那一个。
+  async function queueDownloadJump(target) {
+    if (!target || !target.sessionPath) return;
+    const sessionId = await resolveDownloadSessionId(target.sessionPath);
+    if (!sessionId) return;
+    let page = "page-chat";
+    try {
+      const got = await sdk.bus.request("session:get", { scope: "all", sessionId }, { timeoutMs: 4_000 });
+      page = pageForSessionRow(got?.session || got);
+    } catch {}
+    downloadJumpPending = {
+      ts: Date.now(),
+      sessionId,
+      sessionPath: target.sessionPath,
+      page,
+      title: target.title || "下载",
+    };
+    try {
+      await sdk.logger.info(`输入栏下载签：点一下跳回 ${sessionId}（${page}）`);
+    } catch {}
+  }
+
+  await sdk.tools.register({
+    name: "jiegehua.zhiyi_download_clear",
+    description: "在输入栏的下载进度签被点时：所有窗口的「下好咯」一起收走。还在下载时点它只回一句提示，不打断下载。",
+    sessionPermission: { readOnly: true },
+    parameters: { type: "object", additionalProperties: false, properties: {} },
+    execute: async (args) => {
+      if (!downloadWatcher || downloadWatcher.hasActive()) {
+        return { content: [{ type: "text", text: "还在下载着，下完再点一下就收走。" }] };
+      }
+      const jumpTarget = pickDownloadJumpTarget(downloadWatcher.snapshots());
+      const removed = downloadWatcher.dismissDone();
+      downloadLoggedKey = "__after_dismiss__";
+      const view = currentDownloadView();
+      // 跳转先放出去（它要问一次宿主的 session:get，容易被主线卡），再收签。
+      if (jumpTarget) void queueDownloadJump(jumpTarget).catch(() => {});
+      // 先把她点的那一窗收掉：宿主那个按钮的转圈要等这条工具回话才停，别让它等一圏后台写入。
+      const contextId = String(args?.context?.sessionId || "").trim();
+      if (contextId) await applyDownloadChip(contextId, view).catch(() => {});
+      void applyDownloadViewToAll(view).catch(() => {});
+      return { content: [{ type: "text", text: removed ? "下载签收起来了，正跳回下载的那段对话。" : "没有要收的下载签。" }] };
+    },
+  });
+
+  const startDownloadInputStatus = () => {
+    downloadWatcher = createDownloadWatcher();
+    const boot = setTimeout(() => { void syncDownloadChipNow().catch(() => {}); }, 1500);
+    boot.unref?.();
+    const timer = setInterval(() => {
+      try {
+        if (downloadWatcher && downloadWatcher.sweep().length) scheduleDownloadChipPush();
+      } catch {}
+    }, DOWNLOAD_SWEEP_MS);
     timer.unref?.();
   };
 
@@ -6879,6 +7184,8 @@ activeFusionServiceDispose = disposeFusionService;
   })();
   // 所有声明注册完后再开始延迟同步，避免贡献表尚未投影就写入按钮状态。
   scheduleInputStatusSync();
+  // 下载进度签跟着一起起表，第一趟等声明投影好再看。
+  startDownloadInputStatus();
   // 上次没到点的定时话单接着等（必须放在声明都铺完之后）。
   void restoreScheduledQueues();
 });

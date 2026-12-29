@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armSleepGuard, cancelSleepGuard, describeBannerText, describeSleepGuard, effectiveWaitElapsed, judgeIdle, setRealEnabled } from "../lib/sleep-guard.js";
+import { armSleepGuard, cancelSleepGuard, describeBannerText, describeSleepGuard, effectiveWaitElapsed, judgeIdle, sampleWindowMs, setRealEnabled } from "../lib/sleep-guard.js";
 
 function snapshot({ sessionsBusy = 0, tasksReadable = true, tasksActive = 0, sessionsTotal = 3, sessionsReadable = true } = {}) {
   return {
@@ -642,3 +642,13 @@ test("同一笔旧账反复重载只通知一次", async () => {
     sdk.__store.get("sleepGuardState").firedAt);
   disposeSleepGuard();
 });
+
+// 2026-12-29 复查：会话层说停了的那段会话，得在整个静默期和倒计时里都还在采样窗口，
+// 否则它一滑出「最近改动」的名单，账本那条卡住的忙又浮上来，把静默计时推倒重来。
+test("采样窗口盖得住静默期和可撤倒计时", () => {
+  const windowMs = sampleWindowMs({ idleMs: 600_000, graceMs: 60_000 });
+  assert.ok(windowMs >= 600_000 + 60_000, "静默期加倒计时都要罩住");
+  assert.equal(sampleWindowMs({ idleMs: 60_000, graceMs: 30_000 }), 600_000, "配置再小也不低于十分钟");
+  assert.ok(sampleWindowMs(undefined) >= 600_000, "没传状态时也有个不小于十分钟的默认窗口");
+});
+

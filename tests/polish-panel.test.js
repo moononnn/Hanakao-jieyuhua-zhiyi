@@ -111,8 +111,10 @@ test("输入栏只留一个知意按钮：理顺是面板里的页签，不另�
 
   // 实机（2026-10-22）：多出来那个「把话理顺」按钮把输入栏挤成四个小图标，
   // 还跟表情包的 🪄 撞了同一个图标。理顺只当面板里的第三个页签。
-  assert.equal(manifest.contributes.ui.inputStatus.length, 1);
-  assert.equal(manifest.contributes.ui.inputStatus[0].id, "zhiyi-suggest");
+  // 2026-12-28：另加了下载进度签（zhiyi-download），下完点一下收走，也绑了一个工具。
+  const statusItems = manifest.contributes.ui.inputStatus;
+  assert.deepEqual(statusItems.map((item) => item.id), ["zhiyi-suggest", "zhiyi-download"]);
+  assert.equal(statusItems.filter((item) => item.toolName).length, 2, "知意按钮和下载签各绑一个点击工具");
   assert.doesNotMatch(index, /jiegehua\.zhiyi_polish/);
   assert.doesNotMatch(panelState, /startPage/);
   assert.doesNotMatch(await read("ui/assets/suggest-panel.js"), /startPage/);

@@ -1,5 +1,24 @@
 # 测试
 
+## 2026-12-28 输入栏下载进度签改为会话监听（未发布）
+
+- 需求：分享版得通用——别人装了知意，某段会话里下载东西就自动出现进度签，满了点一下就消失；不读本机固定路径，也不靠什么配置。
+- 改动：新增 `lib/download-watch.js`（下载命令识别、六类输出格式解析、按 toolCallId 跟 tool_execution_start/update/end 的状态机、20 秒没动静标停住、60 秒转后台不冒充满格）；`lib/download-status.js` 精简成八朵樱文案与格式化；`index.js` 在全局 `bus.subscribe` 里喂 watcher，只给正在下载的那段会话（`session:get{scope:"all",sessionPath}` 认 sessionId，Code 页也能认）盖 inputStatus，350ms 合并、整数百分比变了才推；删掉 progress.json 读取与全量广播；新增工具 `jiegehua.zhiyi_download_clear`，绑到 manifest `zhiyi-download` 的 toolName，点击收走；`tests/download-status.test.js` 重写 15 项，`tests/polish-panel.test.js` 点击项断言改成 2。
+- 自动：`node --check index.js lib/download-watch.js lib/download-status.js` 通过；download-status + polish-panel 19/19 通过；全量 `node --test` 两次：1075 项分别 1071 过/1 失败、1067 过/4 失败（失败集中在 custom-model 等 PowerShell 加密 10 秒超时，及 market-catalog 并发那条；单独重跑 tests/custom-model.test.js 7/7、tests/market-catalog.test.js 29/29 全过，属并发下的环境波动）。
+- 实机：本地 node HTTP 服务器限速 8MB 约 11 秒；在本会话用 `exec_command` 直接跑 `curl.exe -# -o ... http://127.0.0.1:18765/file6.bin`（不经 PowerShell 管道），知意日志按时间出现 `输入栏下载签：✿✿✿✿✿✿❀❀ 79%` → 82% → 85% → 89% → 93% → 96% → `✿✿✿✿✿✿✿✿ 开好了`；完成那刻 tool_execution_end 后立刻变 done。更早带 `| Out-String` / `| Out-Null` 的两轮只在结尾出现 `开好了`，证明 PowerShell 管道会缓冲。
+- 同日晚补：作者发现空闲时输入栏里还挂着一个看不见的空项（鼠标停过去有 tooltip）。原因是 `zhiyi-download` 声明项本来就存在，得逐个会话 `visible:false` 才藏掉，而旧法只盖 `session:list` 最近 40 个 + 钩子见过 8 个热会话，Code 页当前窗口没被盖到。改成：session:list 的全部会话都盖；任何总线事件带来的 sessionPath 都先 `session:get` 认编号并立刻盖一次；钩子的 sessionId 也立刻盖；热会话号存进 global storage `zhiyiDownloadHotSessionIds`（上限 30），重载一秒后就能把 Code 页窗口默认空项盖掉。
+- 边界/未验证：只覆盖会话里伙伴跑的下载命令（curl/wget/hf/aria2/yt-dlp/git/pip 等），浏览器、其他 App、Hana 自身更新/模型下载看不到；exec_command 超过 60 秒转后台后无实时更新，停在原百分比 20 秒后显示「停住了」；点击「开好了」收走的工具只在单测里核对 manifest 绑定，没有在界面上真点过；另外还差作者肉眼确认八朵版的实时观感。
+
+## 2026-12-28 输入栏下载进度签（未发布）
+
+- 需求：作者选了樱字版；最初十朵+`76% · 剩 12 分`（`✿✿✿✿✿✿✿❀❀❀ 76% · 剩 12 分`），真机放不进输入栏后改成八朵 `✿✿✿✿✿✿❀❀ 76%`（剩多久/速度进 tooltip）；平时不显示，有下载才显示，下完亮 6 秒收回。
+- 改动：`manifest.json`（新增 `zhiyi-download` inputStatus 项，默认 `text` 为 U+200B 占位）、`lib/download-status.js`（快照归一化、八朵樱文案、ETA/速度格式化、done 亮 6 秒的状态机）、`index.js`（每 2 秒读 progress.json，给 `recentInputSessionIds` 加热会话盖文字；名单沿用 `syncInputStatusVisibility` 那份，不另拉 session:list）、`tests/download-status.test.js`（6 项）、`tests/polish-panel.test.js`（输入栏声明断言改成两项）。
+- 自动：`node --check index.js / lib/download-status.js` 通过；下载签+polish+app-tool+market-embedded 93 过 0 失败 2 跳过；更早一轮全量 1069 项 1066 过 0 失败 3 跳过（改八朵前）。
+- 实机：重载后日志 `输入栏下载签已收起：41/41 会话`；脚本把 progress.json 依次写成 76% downloading → stalled → done，日志依次出现对应三态文案，6 秒后 `收起`；恢复原 progress.json 与 mtime 后自动收起。
+- 关键发现（2026-12-28）：之前作者一直看不见，不是 set 失败——`/api/apps/input-status?sessionId=…` 查得到 `zhiyi-download`；用 Windows UI Automation 读屏发现输入栏状态那排只有 375 CSS px，剩余 ~128px，十朵版本 ~190px 被宿主折叠进最右的「App 控件」溢出菜单（demo 时该按钮出现）。改成八朵后在 demo 中用读屏确认 `下载进度` 项（StatusBar）在 downloading / stalled / done 三态都处于可见区。
+- 踩坑：AppHost 开了 Node 权限模型，裸 `fs` 读 `L:\工作台` 报 `ERR_ACCESS_DENIED`，改走 `sdk.resources.read({ kind: "local-file", path })`；`done/total` 常算 75.999…%，`percent` 先保留一位小数再 `Math.floor`；Code 页会话不在 session:list 里，靠钩子/全局事件记 sessionId 补进名单。
+- 未验证：作者肉眼确认八朵版的观感（读屏已确认它在可见区）。
+
 ## 2026-12-20 快捷图标（未发布）
 
 - 改动：`index.js`（`GET /shortcut-icons`、`POST /shortcut-icons/apply`）、`lib/shortcut-icons.js`、`assets/exec/zhiyi-shortcut-icons.mjs`、`assets/exec/shortcut-icons.ps1`、`ui/panel.html`、`ui/permission-panel.html`、`ui/assets/shortcut-icons.js` / `.css`、`ui/assets/shortcut-icons/`（四张 256px 预览 + 三张 ico）。
@@ -1244,3 +1263,30 @@ node <hana-app-creator>/scripts/validate_app.mjs --dir <app-source-dir> --smoke 
 - LongCat 故障依据：运行日志明确为 APP_MODEL_INVALID_REQUEST / provider must be 1-128 ASCII identifier characters。目录能够识别模型，但宿主 App 推理入口拒绝其含空格的通道标识；内部空格不应被知意删掉或猜成其他 ID。快速档测试现在对这条特定宿主错误给出准确解释，不再误导为模型或权限配置错误，其他非法参数不套用该提示。两条路由 mock 回归确认空格 provider、含斜杠 model ID 原样传递、失败不换模型、不保存测试选择，其他错误不误分类。仅修提示不等于 LongCat 已连通，实际兼容仍取决于宿主接口。
 - 相关 7 个测试文件共 163 项：161 通过、0 失败、2 项既有跳过；index.js 语法检查通过。本轮零次真实推理请求，新链速度与宿主实际附加效果未实机验收，不能沿用上一轮候选的速度结果宣称达标。
 - 本机开发号 0.4.1-dev.3，取代 dev2 的独立模型方案；后续发布不得把已撤的独立选择作为新增功能。仅本机开发存档、正式入口重载，不推送、不打 tag、不发布；原实验配方、交接规则、卡片测试和图标改动保留。
+
+
+## 2026-12-29 下载签点击跳转
+
+- 验证：`node --test tests/download-jump.test.js tests/download-status.test.js tests/app-tool.test.js` 96 通过 0 失败（2 跳过为原有）；`assets/exec/zhiyi-jump-install.mjs check` 在装着提个醒补丁的本机返回 `ok:true, bundlesReady:true, borrowedFromTigexing:true, mode:"tigexing"`；`install-module-only` 把 `modules/zhiyi-jump.js` 和 index.html 的带 `data-zhiyi-jump="1"` 的 script 标签装上后复查 `ok:true`。
+- 边界：本机已借提个醒通道，没有在未装提个醒的 Hana 上实测过补丁锚点；端到端点击跳转需要先重载 Hana 主窗口（渲染层 index.html 才加载新 script），未在主窗口未重载时声称可用。
+
+
+## 2026-12-29 进度签样式
+
+- 验证：`node --test tests/download-style.test.js tests/download-status.test.js tests/download-jump.test.js` 22 项全过。宽度用 `Microsoft YaHei UI 12.5px` 量过：樱花最长（停住 141.2px）> 方块 112.7px > 圆点 105.2px > 纯文字 92.0px；新增样式都没超过默认。
+- 未验：设置页卡片在宿主面板里的实际换行和点选观感；`/download-style` 路由的真实读写只经过单测和代码检查，等面板打开点一下确认。
+
+- 进度签样式扩充后：`node --test tests/download-style.test.js tests/download-status.test.js tests/download-jump.test.js` 23 项全过；`Microsoft YaHei UI 12.5px` 量宽度最宽的是星星停住行 137.5px（仍低于樱花的 141.2px），月相 110.2、爱心 109.7、音符 106.2、细线 103.9、字符条 108.2。
+
+- 再加盲文与花径后：`node --test tests/download-style.test.js tests/download-status.test.js tests/download-jump.test.js` 24 项全过；同批 `Microsoft YaHei UI 12.5px` 量得樱花停住行 149.6px，盲文停住行 124.2px、花径停住行 136.7px（花径下完行 113.5px），都不超过默认。未验：宿主输入栏里这两款字形回退后的实际渲染宽度。
+- 同日按点名删掉方块、爱心、细线、字符条后：同三条测试 24 项仍全过，样式列表剩 8 款（樱花、圆点、盲文、月相、星星、音符、花径、纯文字）；旧存储里若还存着被删的四个 id，`normalizeDownloadStyle` 会退回樱花。
+- 真机验（作者）：月相下载中/下完都正常显示；盲文八格下载中那行会缩进「…」，下完那行（7 ⣿ + 下好咯）正常。把盲文 `slots` 改 7 后重载再模拟：日志变为 7 格（`⣿⣿⣿⣿⣿⣦⣀ 72%` … `⣿⣿⣿⣿⣿⣿⣿ 下好咯`），24 项单测全过；真机是否还挤等作者看着确认（事后她说可以）。花径同步从十节缩到七节：`┄┄┄┄┄❀┄┄ 76%` / `┄┄┄┄┄❀┄┄ 停住了` / `┄┄┄┄┄┄❀ 下好咯`，雅黑 12.5px 下量得 101.5 / 113.5 / 105.8px；24 项单测全过；真机未测。
+- 花径真机（七节全虚线版）作者说可以。随后改为走过的路用实线 ━、还没到的用虚线 ┄：`━━━━━❀┄┄ 76%` / `━━━━━❀┄┄ 停住了` / `━━━━━━❀ 下好咯`，雅黑 12.5px 宽度与改前一致（101.5 / 113.5 / 105.8px），24 项单测全过，重载后模拟一轮日志确认，等作者看实机观感。
+- 文案改动（2026-12-29）：`停住了` → `停住啦`（全部样式的 stalled、tooltip、多下载列表的停住标记）；纯文字：`下载中 76%` / `哦豁，下载停住啦 76%` / `安逸，下载好啦`。雅黑 12.5px 量得 `哦豁，下载停住啦 76%` 137.5px、`100%` 145.1px（低于樱花 149.6px），`安逸，下载好啦` 94.3px。同三条测试 24 项全过，已重载。下载中也加词：`来咯，下载中 76%`（111.8px），同三条测试 24 项全过，已重载。
+- 新增台阶样式后：同三条测试 25 项全过（样式列表 9 款，台阶样例 `▁▂▃▄▅░░ 76%` / `▁▂▃▄▅░░ 停住啦` / `▁▂▃▄▅▆▇ 下好咯` / 0% `░░░░░░░ 0%`）；雅黑 12.5px 量得 93.5 / 105.5 / 102.1px，比樱花窄。已重载，未真机验。
+- 台阶真机（作者）：实物难看，方块粘成一条斜坡看不出台阶；点击下载签不跳转，并且点击后左边一直转圈。查：点一下 invoke `ui-actions/invoke` 跑了 12.4s（最后 200）——因为 `collectDownloadIds` 把 session:list 的 700+ 会话都算进去，收签要逐个 await `inputStatus.set`；跳转没看出效果是因为这次下载就跑在她当前那段对话，目标就是同一窗口。改：台阶换「清单」（`☑☑☑☑☑☐☐ 76%` / `☑☑☑☑☑☐☐ 停住啦` / `☑☑☑☑☑☑☑ 下好咯`，雅黑 12.5px 量 133.6 / 145.7 / 145.7px）；广播只盖热会话 + 见过事件的 + 当前亮着签的，几百个列表会话只在显隐同步时盖一次隐藏；点的那一窗先收。同三条测试 25 项全过，已重载；重载后模拟一轮下载（当时存的 `stairs` 失效退回樱花）日志正常，进度刷新仍约 0.4–0.5s 一档。未验：新「清单」真机观感、点击转圈是否真好了、跳转（需异会话下载才行）。
+- 清单被否（作者：不好看），要台阶。用 Edge 无头 + KaiTi 渲染复现：`░` 在回退字体里是斜纹格（就是那个“花”），并且底边偏了一点；换成空位 `·` 后干净。改回 stairs：`▁▂▃▄▅·· 76%` / `▁▂▃▄▅·· 停住啦` / `▁▂▃▄▅▆▇ 下好咯` / 0% `······· 0%`。同三条测试 25 项全过，重载后模拟一轮日志正常（74% → 100% → 下好咯）。未验：新台阶真机观感。
+- 作者仍说“下面没对齐”。定位：主题 `dongsen` 的 `--font-ui` 是 LXGW WenKai Screen → PingFang SC → Microsoft YaHei，前两个没装，落到雅黑；用 Edge 无头 + Microsoft YaHei 16px@1.25 复现：雅黑缺 `▄`、`█`，Chromium 给这俩换了回退字体，宽 14 vs 12、底边高 3px，正好对应她截图里第 4 块飘高 2px（像素列分析：x=116..136 宽 21、底 82，其余宽 18、底 84）。改六级：`▁▂▃▅▆▇` + `·` 空位，slots 6；雅黑 16px@1.25 与 13px 下六级同宽同底。同三条测试 25 项全过，重载后模拟一轮日志：`▁▂▃▅·· 69%` → `▁▂▃▅▆· 88%` → `▁▂▃▅▆▇ 100%`。未验：真机观感。
+- 六级台阶作者说可以。问跳转慢：13:17:14 实测：invoke 5.82s（≈5.0s 宿主 event-loop-stall 后才进知意）、知意 session:get 0.74s、渲染层 0.02s 取到、switch 60ms。改渲染层轮询 1000→300ms、执行器把 queueDownloadJump 提前发；模块已 install-module-only 同步到 renderer，应用已 reload（其间一次 reload 撞上「no declared input status item」失败，重试成功）。未验：新轮询要 Hana 窗口重新载入后才生效。
+- README 补「下载进度」节 + 表 + 隐私/限制/补丁口径；新图 attachments/09-download-styles.png 无头 Edge 2x、980宽，写真 view-download 标记与真 CSS、九款小样（当前台阶）。图看过：九卡排布正常、台阶选中态正常。改 panel.html 页头「七朵樱」→「开出花」。临时预览页已删。未换 07-settings.png（旧全屏实机图）。
+- 简介：manifest.description 加下载进度一句（node 改回 \u 转义，JSON.parse 验过）。02-tools-grid.png 用作者发的真机小工具页截图裁掉输入栏（y 20..746）覆写，UTF-8 png 392,938 字节。未重新装包，未改版本号。

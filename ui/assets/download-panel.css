@@ -1,0 +1,119 @@
+/* 下载进度页：进度签样式卡片 */
+
+.dl-style-tip {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.dl-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.dl-style-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 11px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.dl-style-tile:hover {
+  border-color: #8fbfa8;
+}
+
+.dl-style-tile:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+}
+
+.dl-style-tile[aria-checked="true"] {
+  border-color: #5dae8e;
+  background: var(--mint);
+  box-shadow: 0 2px 8px rgba(71, 122, 102, .12);
+}
+
+.dl-style-tile[aria-checked="true"]::after {
+  content: "正在用";
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--mint-deep);
+  color: var(--surface);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.dl-style-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-right: 54px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.dl-style-name em {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.dl-style-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(71, 122, 102, .06);
+}
+
+.dl-sample {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.dl-sample b {
+  flex: 0 0 auto;
+  width: 2.4em;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.dl-sample span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-style-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+html[data-appearance="dark"] .dl-style-tile[aria-checked="true"] {
+  background: #34483b;
+  border-color: #6cbfa0;
+}

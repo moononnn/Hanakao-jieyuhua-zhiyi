@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./assets/market.css">
   <link rel="stylesheet" href="./assets/handbook.css">
   <link rel="stylesheet" href="./assets/favorites.css">
+  <link rel="stylesheet" href="./assets/download-panel.css">
   <script src="./assets/theme-follow.js"></script>
 </head>
 <body>
@@ -1065,6 +1066,45 @@
         </section>
 
         <!-- 权限与诊断 -->
+        <!-- 下载进度：哪个窗口在下载，所有窗口输入栏都会开花；下完点一下就跳回那段对话 -->
+        <section class="view" id="view-download" aria-labelledby="download-jump-title">
+          <header class="view-head">
+            <h1 id="download-jump-title">下载进度</h1>
+            <p>哪个窗口在通过命令下载东西，所有窗口的输入栏都会慢慢开出花；下完点一下那行「下好咯」，就跳回正在下载的那段对话。</p>
+          </header>
+
+          <section class="settings-section" aria-labelledby="download-style-title">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">签</span>
+              <div>
+                <p class="eyebrow">输入栏</p>
+                <h2 id="download-style-title">挑一款进度签样式</h2>
+              </div>
+            </div>
+            <p class="dl-style-tip">每一款最长都跟现在这朵樱差不多宽，不会被挤进最右边的「…」里。挑中立刻生效；如果刚好在下东西，下一次百分比跳字就换过来。</p>
+            <div class="dl-style-grid" id="download-style-grid" role="radiogroup" aria-label="下载进度签样式"></div>
+            <p id="download-style-status" class="ball-status" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="settings-section">
+            <div class="section-heading">
+              <span class="section-mark" aria-hidden="true">跳</span>
+              <div>
+                <p class="eyebrow">点击跳转</p>
+                <h2>点「下好咯」跳回下载窗口</h2>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <h3 id="download-jump-state-title">正在查看…</h3>
+                <p id="download-jump-desc">正在看看 Hana 里有没有现成的跳转通道…</p>
+              </div>
+              <button type="button" class="model-test" id="download-jump-btn" disabled>正在查看…</button>
+            </div>
+            <p id="download-jump-status" class="ball-status" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+
         <section class="view" id="view-perm" aria-labelledby="permission-status-title">
           <header class="view-head">
             <h1>权限与诊断</h1>
@@ -1201,6 +1241,7 @@
   <script type="module" src="./assets/market.js"></script>
   <script type="module" src="./assets/handbook.js"></script>
   <script type="module" src="./assets/bubble-panel.js"></script>
+  <script type="module" src="./assets/jump-panel.js"></script>
   <script type="module" src="./assets/shortcut-icons.js"></script>
   <script type="module" src="./assets/favorites.js"></script>
 </body>
